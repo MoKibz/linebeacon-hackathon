@@ -1,0 +1,15 @@
+{
+  "name": "linebeacon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A shared lesson room for revisiting spoken teaching cues.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "busboy": "1.6.0",
+    "pdfjs-dist": "6.5.438",
+    "pptx-browser": "4.1.5"
+  }
+}

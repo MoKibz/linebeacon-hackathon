@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f3">
+    <title>LineBeacon — Find your place</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to lesson</a>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="LineBeacon home">
+          <span class="brand-mark" aria-hidden="true">L</span>
+          <span>line<span class="brand-light">beacon</span></span>
+        </a>
+        <div class="room-indicator"><span class="live-dot" aria-hidden="true"></span> Room <strong>LAB-101</strong></div>
+      </header>
+
+      <main id="main">
+        <section id="welcome" class="welcome-panel" hidden>
+          <div class="welcome-copy">
+            <p class="eyebrow">A shared place to find your way back</p>
+            <h1>Don’t lose the thread.</h1>
+            <p class="welcome-description">When a lecturer says “look at this bit,” LineBeacon connects their explanation to the exact place in the lesson.</p>
+          </div>
+          <div class="role-grid">
+            <a class="role-card lecturer-role" href="?view=lecturer&room=lab-101">
+              <span class="role-icon" aria-hidden="true">↗</span>
+              <span class="role-label">I’m teaching</span>
+              <span class="role-detail">Highlight a point and capture the explanation</span>
+              <span class="role-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="role-card student-role" href="?view=student&room=lab-101">
+              <span class="role-icon" aria-hidden="true">◎</span>
+              <span class="role-label">I’m learning</span>
+              <span class="role-detail">Follow the lesson and read live notes</span>
+              <span class="role-arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </section>
+
+        <section id="room" hidden>
+          <div class="room-heading">
+            <div>
+              <p class="eyebrow" id="role-kicker">LIVE LAB · ROOM 101</p>
+              <h1 id="page-title">Lecture room</h1>
+              <p class="room-subtitle" id="page-subtitle"></p>
+            </div>
+            <div class="room-actions">
+              <button id="lecturer-mic" class="button button-quiet" type="button" aria-pressed="false" hidden>Enable mic</button>
+              <a id="open-presentation" class="button button-dark" href="/present.html" target="_blank" rel="noopener" hidden>Open screen-share view ↗</a>
+              <button id="share-room" class="button button-quiet" type="button" aria-label="Copy student room link">Copy student link</button>
+            </div>
+          </div>
+          <p id="microphone-status" class="mic-status" role="status" hidden>Enable the mic to transcribe with local Whisper Small.</p>
+          <section class="shared-materials" id="shared-materials" aria-labelledby="shared-materials-title" hidden>
+            <h2 id="shared-materials-title">Shared sources</h2>
+            <ul id="shared-material-list"></ul>
+          </section>
+
+          <div class="workspace-grid" id="workspace-grid">
+            <section class="student-presentation" id="student-presentation" aria-labelledby="student-presentation-title" hidden>
+              <h2 id="student-presentation-title">Live screen share</h2>
+              <div class="student-screen">
+                <iframe id="student-screen-frame" title="Teacher’s live screen share"></iframe>
+              </div>
+            </section>
+            <section class="lesson-column" id="lesson-material" aria-label="Teaching material">
+              <div class="source-toolbar" id="source-toolbar" hidden>
+                <div class="source-modes" id="source-modes" aria-label="Material view">
+                  <button id="slides-mode" class="button button-quiet" type="button" aria-pressed="true">Slides</button>
+                  <button id="document-mode" class="button button-quiet" type="button" aria-pressed="false">Documents</button>
+                </div>
+                <div class="source-toolbar-actions">
+                  <button id="switch-pdf-view" class="button button-quiet" type="button" hidden>Read PDF as text</button>
+                  <button id="share-source" class="button button-done" type="button" hidden>Share source with students</button>
+                </div>
+              </div>
+              <section id="slide-workspace" class="slide-workspace" aria-labelledby="slide-workspace-title" hidden>
+                <div class="material-toolbar">
+                  <h2 id="slide-workspace-title">Slides</h2>
+                  <div class="material-actions" id="slide-upload-actions">
+                    <label for="material-input" class="button button-dark upload-material">Upload material</label>
+                    <input id="material-input" class="sr-only" type="file" accept=".pdf,.pptx,.png,.jpg,.jpeg,.webp" multiple>
+                    <button type="button" id="open-coding-example" class="button button-quiet">Coding example</button>
+                  </div>
+                </div>
+                <p id="material-status" class="material-status" role="status"></p>
+                <div id="slide-empty" class="slide-empty">
+                  <h3>Open your presentation</h3>
+                  <p>Upload a PowerPoint, PDF, or images such as screenshots.</p>
+                </div>
+                <div id="slide-frame" hidden>
+                  <div class="slide-controls">
+                    <strong id="material-title"></strong>
+                    <div class="slide-navigation">
+                      <button id="previous-slide" class="button button-quiet" type="button" aria-label="Previous slide">←</button>
+                      <span id="slide-count" aria-live="polite"></span>
+                      <button id="next-slide" class="button button-quiet" type="button" aria-label="Next slide">→</button>
+                    </div>
+                  </div>
+                  <div class="slide-canvas-wrap">
+                    <div id="slide-stage" role="group" tabindex="0" aria-label="Place a cue on this slide">
+                      <canvas id="slide-canvas"></canvas>
+                      <div id="slide-text-layer" class="pdf-selectable-text" hidden></div>
+                      <div id="slide-text-highlight" class="selected-slide-text" aria-hidden="true"></div>
+                      <span id="slide-marker" class="slide-marker" hidden></span>
+                      <span id="slide-live-cursor" class="slide-marker live-cue-circle" aria-hidden="true" hidden></span>
+                      <span id="slide-cursor-hint" class="slide-cursor-hint" hidden>Say “Start cue”</span>
+                    </div>
+                  </div>
+                  <p class="slide-help">Point and say “Start cue”, or click to highlight. Right-click to stop the cue.</p>
+                </div>
+              </section>
+              <section id="document-workspace" class="slide-workspace" aria-labelledby="document-workspace-title" hidden>
+                <div class="material-toolbar">
+                  <h2 id="document-workspace-title">Documents</h2>
+                  <div class="material-actions" id="document-upload-actions">
+                    <label for="document-input" class="button button-dark upload-material">Upload document</label>
+                    <input id="document-input" class="sr-only" type="file" accept=".pdf,.docx,.odt,.txt,.md,.csv">
+                  </div>
+                </div>
+                <p id="document-status" class="material-status" role="status">Open a PDF, Word (.docx), OpenDocument, text, Markdown, or CSV file.</p>
+                <div id="document-frame" hidden>
+                  <h3 id="document-title"></h3>
+                  <div class="document-layout">
+                    <nav class="document-index" aria-label="Document index" hidden>
+                      <p>Contents</p>
+                      <ol id="document-index"></ol>
+                    </nav>
+                    <article class="document-reader" id="document-reader" aria-label="Document text" tabindex="0">
+                      <div id="document-content"></div>
+                      <p id="document-scan-hint" hidden>Scanned page</p>
+                      <canvas id="document-page-image" tabindex="-1" hidden></canvas>
+                    </article>
+                  </div>
+                  <p class="slide-help" id="document-cue-help">Select or point at text and say “Start cue”. Right-click to start or stop a cue.</p>
+                </div>
+              </section>
+              <section id="coding-example" aria-labelledby="lesson-title" hidden>
+              <button type="button" id="back-to-slides" class="button button-quiet" hidden>Back to presentation</button>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">TODAY’S PRACTICAL</p>
+                  <h2 id="lesson-title">Searching a collection</h2>
+                </div>
+                <span class="lesson-tag">Java · Week 04</span>
+              </div>
+              <div class="lesson-card">
+                <div class="lesson-card-top">
+                  <div class="file-tab"><span aria-hidden="true">⌘</span> Search.java</div>
+                  <span class="hint">Select a line or cell to set a reference</span>
+                </div>
+                <div id="code-example" class="code-example lesson-source" aria-label="Java code example"></div>
+                <div class="lesson-note">
+                  <span class="note-icon" aria-hidden="true">✳</span>
+                  <p>A small boundary change can decide whether the last match makes it back to the caller.</p>
+                </div>
+              </div>
+              <div class="table-card">
+                <div class="table-heading">
+                  <div>
+                    <p class="eyebrow">SECOND EXAMPLE</p>
+                    <h3>Search run results</h3>
+                  </div>
+                  <span class="lesson-tag">3 trials</span>
+                </div>
+                <div class="table-scroll">
+                  <table class="results-table">
+                    <caption class="sr-only">Completion results by search trial. Select a cell to reference it.</caption>
+                    <thead>
+                      <tr><th scope="col">Trial</th><th scope="col">Matches</th><th scope="col">Completion</th><th scope="col">Time</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Trial A</th><td>8</td><td><button class="table-target" data-target-id="table-cell-trial-a-completion" data-label="Results table, Trial A · Completion" data-excerpt="Trial A · Completion: 8 / 8">8 / 8 <span>✓</span></button></td><td>12 ms</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Trial B</th><td>8</td><td><button class="table-target" data-target-id="table-cell-trial-b-completion" data-label="Results table, Trial B · Completion" data-excerpt="Trial B · Completion: 7 / 8">7 / 8 <span>!</span></button></td><td>11 ms</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Trial C</th><td>8</td><td><button class="table-target" data-target-id="table-cell-trial-c-completion" data-label="Results table, Trial C · Completion" data-excerpt="Trial C · Completion: 8 / 8">8 / 8 <span>✓</span></button></td><td>13 ms</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <p class="selection-status" id="selection-status" role="status">Choose a line or table cell to set the lesson reference.</p>
+              </section>
+              <p id="capture-status" class="recording-status lesson-capture-status" role="status" hidden></p>
+              <div class="cue-context" id="cue-context" hidden>
+                <button id="cue-context-action" type="button"></button>
+              </div>
+            </section>
+
+            <aside class="cue-column" aria-label="Lesson notes">
+              <section id="point-capture" class="cue-panel" aria-labelledby="capture-heading" hidden>
+                <div class="cue-panel-heading">
+                  <h2 id="capture-heading">Review cues</h2>
+                </div>
+                <div class="capture-panel" id="cue-editor" hidden>
+                  <p class="reference-preview" id="point-reference"></p>
+                  <img id="cue-snapshot-preview" class="cue-snapshot" alt="Screenshot of the selected slide area" hidden>
+                  <label class="capture-field" for="point-notes">Notes</label>
+                  <textarea id="point-notes" rows="5" maxlength="12000" placeholder="The explanation appears here as you speak." disabled></textarea>
+                  <div id="summary-editor" hidden>
+                    <label class="capture-field" for="point-summary">Summary students will see</label>
+                    <textarea id="point-summary" rows="3" maxlength="4000"></textarea>
+                  </div>
+                  <div class="capture-actions">
+                    <button id="clear-note" class="button button-quiet" type="button">Clear</button>
+                    <button id="discard-note" class="button button-quiet" type="button">Don’t keep</button>
+                  </div>
+                </div>
+                <div id="pending-drafts" hidden>
+                  <h3 class="capture-field">Other drafts</h3>
+                  <ul id="draft-list" class="draft-list"></ul>
+                </div>
+              </section>
+              <div class="cue-panel" id="student-notes" hidden>
+                <div class="cue-panel-heading">
+                  <div>
+                    <h2 id="cue-heading">Lesson notes <span class="cue-count" id="cue-count">0</span></h2>
+                  </div>
+                  <span class="live-label"><span class="live-dot" aria-hidden="true"></span> LIVE</span>
+                </div>
+                <p class="cue-intro">Revisit the explanation and jump to its source.</p>
+                <div id="cue-feed" class="cue-feed" aria-label="Shared lesson notes"></div>
+                <p id="cue-empty" class="empty-state" hidden>Notes appear here as Beacon transcribes a cue.</p>
+                <p id="feed-status" class="sr-only" role="status" aria-live="polite"></p>
+              </div>
+              <section id="beacon-panel" class="beacon-panel" hidden aria-labelledby="beacon-heading">
+                <div class="beacon-heading">
+                  <span class="beacon-spark" aria-hidden="true">✳</span>
+                  <div><p class="eyebrow">YOUR LESSON COMPANION</p><h2 id="beacon-heading">Ask Beacon</h2></div>
+                </div>
+                <p class="beacon-description">Ask about a note or let Beacon point out the relevant parts of the lesson.</p>
+                <div class="beacon-controls">
+                  <button id="enable-voice" class="button button-voice" type="button">Enable voice</button>
+                  <label class="sr-only" for="beacon-request">Ask Beacon for a cue</label>
+                  <input id="beacon-request" type="text" placeholder="Try “the missing last item”…">
+                  <button id="ask-beacon" class="button button-ask" type="button">Ask</button>
+                </div>
+                <div class="guide-options">
+                  <button id="start-guide" class="button button-dark" type="button">Guide me</button>
+                  <label><input id="guide-audio" type="checkbox"> Read guide aloud</label>
+                  <label id="guide-gemini-option" hidden><input id="guide-gemini" type="checkbox"> Use Gemini <span>Sends this question, the current shared page, and selected lesson notes to Google.</span></label>
+                </div>
+                <div id="beacon-trace" class="beacon-trace" aria-live="polite" aria-label="Beacon action trace"></div>
+                <div id="beacon-choices" class="beacon-choices" hidden></div>
+              </section>
+            </aside>
+          </div>
+          <p class="room-footer" id="student-footer"><span aria-hidden="true">⌘</span> New notes appear without moving you around the lesson.</p>
+        </section>
+      </main>
+      <div id="beacon-pointer" class="beacon-pointer" aria-hidden="true" hidden><span>Beacon</span></div>
+      <section id="beacon-guide" class="beacon-guide" aria-label="Beacon lesson guide" hidden>
+        <div aria-live="polite">
+          <p id="guide-caption" class="guide-caption"></p>
+          <p id="guide-narration" class="guide-narration"></p>
+        </div>
+        <div class="guide-actions">
+          <button id="guide-next" type="button" class="button button-quiet">Next</button>
+          <button id="guide-stop" type="button" class="button button-dark">Stop guide</button>
+        </div>
+      </section>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script src="/local-instance.mjs" type="module"></script>
+  </body>
+</html>

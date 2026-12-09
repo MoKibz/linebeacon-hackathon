@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111e19">
+    <title>LineBeacon · Screen share</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body class="presentation">
+    <main class="presentation-stage" aria-live="polite">
+      <p id="presentation-empty" class="presentation-empty">Waiting for a highlighted point</p>
+      <figure id="presentation-point" class="presentation-point" hidden>
+        <figcaption id="presentation-label"></figcaption>
+        <p id="presentation-excerpt"></p>
+      </figure>
+      <figure id="presentation-slide" class="presentation-slide" hidden>
+        <img id="presentation-image" alt="Current slide">
+        <div id="presentation-text-layer" class="pdf-selectable-text" hidden></div>
+        <div id="presentation-text-highlight" class="selected-slide-text" aria-hidden="true"></div>
+        <span id="presentation-marker" class="slide-marker" hidden></span>
+      </figure>
+      <article id="presentation-document" class="presentation-document" aria-labelledby="presentation-document-title" hidden>
+        <h1 id="presentation-document-title"></h1>
+        <div id="presentation-document-content"></div>
+      </article>
+    </main>
+    <span id="presentation-live-cursor" class="slide-marker live-cue-circle projection-live-circle" aria-hidden="true" hidden></span>
+    <div id="presentation-beacon-pointer" class="beacon-pointer" aria-hidden="true" hidden><span>Beacon</span></div>
+    <aside class="presenter-controls" id="presenter-controls" aria-label="Screen-share cue controls" inert>
+      <p id="presenter-status" role="status">Connecting to the lecturer tab…</p>
+      <div class="presenter-actions">
+        <button type="button" id="presenter-previous" aria-label="Previous page or slide">←</button>
+        <button type="button" id="presenter-next" aria-label="Next page or slide">→</button>
+        <button type="button" id="presenter-mic" aria-pressed="false">Enable mic</button>
+        <button type="button" id="presenter-start" class="presenter-primary">Start cue</button>
+        <button type="button" id="presenter-stop" class="presenter-primary" hidden>Stop cue</button>
+        <button type="button" id="presenter-clear" hidden>Clear</button>
+        <button type="button" id="presenter-discard" hidden>Don’t keep</button>
+        <button type="button" id="presenter-keep" class="presenter-primary" hidden>Keep for review</button>
+      </div>
+    </aside>
+    <script type="module" src="/local-instance.mjs"></script>
+  </body>
+</html>
