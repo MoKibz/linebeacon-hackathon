@@ -103,7 +103,7 @@ test("context selection keeps numbered targets, nearby lines, and the input limi
   assert.equal(ai.usage().averageInputTokens, 600);
   assert.equal(ai.usage().categories[0].thinkingTokens, 10);
   const smallBudget = config({ BEACON_AI_MAX_INPUT_TOKENS: "1600" });
-  const bounded = selectContext({
+  const bounded = await selectContext({
     question: lineQuestion, intent: lessonIntent(lineQuestion), room: "coding-demo", cues, config: smallBudget
   });
   assert(bounded.input <= smallBudget.maxInput);
@@ -133,9 +133,9 @@ test("visual questions use text and exact destinations first and only an approve
   }
 });
 
-test("strict guides reject unknown targets, arbitrary actions, and malformed bounding boxes", () => {
+test("strict guides reject unknown targets, arbitrary actions, and malformed bounding boxes", async () => {
   const question = "Explain this diagram";
-  const context = selectContext({ question, intent: lessonIntent(question), scene: slide, cues: [], config: config() });
+  const context = await selectContext({ question, intent: lessonIntent(question), scene: slide, cues: [], config: config() });
   for (const steps of [
     [{ cueId: "@slide", explanation: "box", box: [900, 700, 500, 900] }],
     [{ cueId: "@slide", explanation: "box", box: [300, 700, 500, 1200] }],
@@ -175,14 +175,21 @@ test("cache isolates classrooms, tenants and material/cue versions and expires e
 test("identical classroom line questions coalesce and one subscriber may cancel", async () => {
   let calls = 0;
   let release;
+  let started;
+  const providerStarted = new Promise((resolve) => { started = resolve; });
   const ai = createAIService(config(), { request: async () => {
     calls++;
-    return new Promise((resolve) => { release = () => resolve(response()); });
+    return new Promise((resolve) => {
+      release = () => resolve(response());
+      started();
+    });
   } });
   const controller = new AbortController();
   const first = ai.guide(lineQuestion, lesson(), controller.signal);
   const client = { external: true, user: "student-b", role: "student" };
   const second = ai.guide("explain why LINE 8 is incorrect?", lesson({ access: client }));
+  await providerStarted;
+  await new Promise(setImmediate);
   controller.abort();
   await assert.rejects(first, { code: "cancelled" });
   release();

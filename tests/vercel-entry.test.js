@@ -23,7 +23,7 @@ async function launch(t, settings = {}) {
     '})',
     'server.listen(0, "127.0.0.1", () => console.log("ready on port " + server.address().port))'
   ].join("\n");
-  const child = spawn(process.execPath, ["-e", script], {
+  const child = spawn(process.execPath, ["--no-experimental-require-module", "-e", script], {
     cwd: path.join(__dirname, ".."),
     env: { PORT: "0", SystemRoot: process.env.SystemRoot, ...settings },
     windowsHide: true,

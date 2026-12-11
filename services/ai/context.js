@@ -1,6 +1,4 @@
 const { createHash } = require("node:crypto");
-const { rankCues, words, textScore } = require("../../public/lesson-intent.mjs");
-const { codeLines } = require("../../public/demo-code.mjs");
 const { AIError } = require("./errors");
 
 const PROMPT_VERSION = "lesson-guide-2";
@@ -24,7 +22,7 @@ function pageOf(scene) {
   return { sourceId: scene.sourceId, pageIndex: scene.pageIndex };
 }
 
-function lineTargets(scene, room) {
+async function lineTargets(scene, room) {
   const page = pageOf(scene);
   if (page && scene.kind === "slide") {
     return (scene.guideAnchors || []).flatMap((anchor, i) =>
@@ -34,6 +32,7 @@ function lineTargets(scene, room) {
       }] : []);
   }
   if (!scene && room === "coding-demo") {
+    const { codeLines } = await import("../../public/demo-code.mjs");
     return codeLines.map((text, i) => ({
       cueId: "@code:" + (i + 1), passage: (i + 1) + " " + text, number: i + 1,
       target: { targetId: "code-line-" + (i + 1) }
@@ -42,14 +41,15 @@ function lineTargets(scene, room) {
   return [];
 }
 
-function currentTarget(scene, room, intent) {
+async function currentTarget(scene, room, intent) {
   if (intent.currentPage) return pageOf(scene);
   if (intent.line === null) return null;
-  const matches = lineTargets(scene, room).filter(({ number }) => number === intent.line);
+  const matches = (await lineTargets(scene, room)).filter(({ number }) => number === intent.line);
   return matches.length === 1 ? matches[0].target : null;
 }
 
-function selectContext({ question, intent, cues, scene, active, currentCueId, room, config }) {
+async function selectContext({ question, intent, cues, scene, active, currentCueId, room, config }) {
+  const { rankCues, words, textScore } = await import("../../public/lesson-intent.mjs");
   const page = pageOf(scene);
   const cueMatches = rankCues(question, cues, active || page);
   const allowedCues = cues.filter((cue) => !cue.live &&
@@ -72,7 +72,7 @@ function selectContext({ question, intent, cues, scene, active, currentCueId, ro
     cueId: id, title: trim(reference.label, 85), passage: trim(reference.excerpt, 280),
     summary: trim(text, 320), notes: trim(notes, 350)
   }));
-  const lines = lineTargets(scene, active ? "" : room);
+  const lines = await lineTargets(scene, active ? "" : room);
   const matches = intent.line !== null ? lines.filter(({ number }) => number === intent.line) : [];
   if (matches.length > 1) return null;
   let exact = matches[0];

@@ -1,6 +1,5 @@
 const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
-const { lessonIntent, resolveCues, rankCues, textScore, words } = require("../../public/lesson-intent.mjs");
 const { currentTarget, hash, pageOf, selectContext, validateGuide, PROMPT_VERSION } = require("./context");
 const { GuideCache, RateLimits, Slots, Circuit, Usage } = require("./controls");
 const { createGemini } = require("./providers/gemini");
@@ -11,9 +10,9 @@ const insufficient = "Beacon couldn’t find enough in the shared lesson to answ
 const cancelled = new AIError("cancelled");
 const sharedQuestion = /^explain (?:why )?line \d{1,4}(?: (?:is incorrect|is correct|works|fails))?[.!?]?$/i;
 
-function localGuide(question, intent, lesson) {
+async function localGuide(question, intent, lesson, resolveCues) {
   const { room, cues, scene, currentCueId, active } = lesson;
-  const target = intent.category === "navigate" && currentTarget(scene, active ? "" : room, intent);
+  const target = intent.category === "navigate" && await currentTarget(scene, active ? "" : room, intent);
   if (target) return { route: "local", action: "navigate", target };
   if (intent.currentPage) return { route: "local", message: "There is no active shared page." };
   const matches = resolveCues(question, intent, cues, currentCueId, active);
@@ -26,7 +25,7 @@ function localGuide(question, intent, lesson) {
   return { route: "local", message: intent.category === "unsupported" ? insufficient : "No matching lesson note was found." };
 }
 
-function visualReference(question, { cues, scene, active }) {
+function visualReference(question, { cues, scene, active }, { rankCues, textScore, words }) {
   if (!/^where (?:is|are)\b/i.test(question)) return null;
   const terms = words(question);
   if (!terms.length) return null;
@@ -173,13 +172,16 @@ function createAIService(config, options = {}) {
 
   async function guide(question, lesson, signal) {
     const start = now();
-    const intent = lessonIntent(question);
+    const lessonRules = await import("../../public/lesson-intent.mjs");
+    const intent = lessonRules.lessonIntent(question);
     const event = { id: randomUUID(), category: intent.category, route: "local", outcome: "success" };
     let spentByOperation = false;
     try {
       if (signal?.aborted) throw cancelled;
-      if (!["explain", "visual", "guide"].includes(intent.category)) return localGuide(question, intent, lesson);
-      const exact = intent.category === "visual" && visualReference(question, lesson);
+      if (!["explain", "visual", "guide"].includes(intent.category)) {
+        return await localGuide(question, intent, lesson, lessonRules.resolveCues);
+      }
+      const exact = intent.category === "visual" && visualReference(question, lesson, lessonRules);
       if (exact) return exact;
       if (!externalPolicy(lesson.room, lesson.access)) {
         return { route: "local", message: "This classroom uses lesson notes. Ask Beacon to find or read a note." };
@@ -190,7 +192,8 @@ function createAIService(config, options = {}) {
       if (!limits.take([["ingress", Math.max(500, config.globalRate * 4)], ["user:" + lesson.access.user, config.userRate]])) {
         throw new AIError("usage_limit");
       }
-      const context = selectContext({ question, intent, ...lesson, config });
+      const context = await selectContext({ question, intent, ...lesson, config });
+      if (signal?.aborted) throw cancelled;
       if (!context) return { route: "local", message: insufficient };
       const shared = sharedQuestion.test(question.trim().replace(/\s+/g, " "));
       const modelKey = (model) => key(model, question, lesson, context, shared);

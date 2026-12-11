@@ -1,7 +1,6 @@
 const { readAIConfig } = require("./services/ai/config");
 const { createGemini } = require("./services/ai/providers/gemini");
 const { selectContext, validateGuide } = require("./services/ai/context");
-const { lessonIntent } = require("./public/lesson-intent.mjs");
 
 class GeminiGuideError extends Error {
   constructor(code) {
@@ -17,7 +16,8 @@ async function planGeminiGuide(question, cues, credential, request = fetch, scen
   const config = readAIConfig({ BEACON_GEMINI_API_KEY: credential, BEACON_AI_ALLOW_IMAGES: "true" });
   const provider = createGemini(config.gemini, request);
   if (!provider.configured) throw new GeminiGuideError("unconfigured");
-  const context = selectContext({ question, intent: lessonIntent(question), cues, scene, config });
+  const { lessonIntent } = await import("./public/lesson-intent.mjs");
+  const context = await selectContext({ question, intent: lessonIntent(question), cues, scene, config });
   if (!context) return [];
   try {
     const result = await provider.generate(provider.model, context.payload, AbortSignal.timeout(config.timeout));
