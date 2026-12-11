@@ -62,7 +62,7 @@ This mode is a read-only classroom preview with local lesson guides. Hosted Gemi
 
 ## Publish the classroom preview to Vercel
 
-Vercel detects the Node.js entry point in src/server.ts. For a project already connected to GitHub, set these in the Vercel project's Environment Variables. Select Production when main is the production branch. Select Preview as well if you want to test branch deployments.
+Vercel serves public/ as static assets and runs the classroom's Node.js endpoints in api/. For a project already connected to GitHub, set these in the Vercel project's Environment Variables. Select Production when main is the production branch. Select Preview as well if you want to test branch deployments.
 
 | Setting | Value |
 | --- | --- |

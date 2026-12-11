@@ -6,12 +6,14 @@
 !/materials.js
 !/presentation-stream.js
 !/whisper.js
-!/src/
-/src/*
-!/src/server.ts
+!/vercel.json
+!/api/
+/api/*
+!/api/*.js
 !/services/
 /services/*
 !/services/supabase-pilot.js
+!/services/vercel-preview.js
 !/services/ai/
 /services/ai/*
 !/services/ai/*.js

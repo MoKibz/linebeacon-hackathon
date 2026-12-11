@@ -20,6 +20,15 @@ export async function openClassroomSession(page) {
 
   try {
     const response = await fetch(endpoint, { cache: "no-store" });
+    if (response.status === 503) {
+      const details = await response.json();
+      if (details.status === "setup_required" && Array.isArray(details.settings)) {
+        panel.hidden = false;
+        form.hidden = true;
+        status.textContent = "The classroom needs these Vercel environment settings: " + details.settings.join(", ") + ".";
+        return false;
+      }
+    }
     if (!response.ok) throw new Error();
     const session = await response.json();
     if (session.mode !== "supabase") return true;

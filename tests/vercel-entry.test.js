@@ -11,7 +11,20 @@ const demo = {
 };
 
 async function launch(t, settings = {}) {
-  const child = spawn(process.execPath, [path.join(__dirname, "..", "src", "server.ts")], {
+  const script = [
+    'const http = require("node:http")',
+    'const health = require("./api/health")',
+    'const session = require("./api/session")',
+    'const cues = require("./api/cues")',
+    'const server = http.createServer((req, res) => {',
+    '  if (req.url.startsWith("/api/session")) return session(req, res)',
+    '  if (req.url.startsWith("/api/cues")) return cues(req, res)',
+    '  return health(req, res)',
+    '})',
+    'server.listen(0, "127.0.0.1", () => console.log("ready on port " + server.address().port))'
+  ].join("\n");
+  const child = spawn(process.execPath, ["-e", script], {
+    cwd: path.join(__dirname, ".."),
     env: { PORT: "0", SystemRoot: process.env.SystemRoot, ...settings },
     windowsHide: true,
     stdio: ["ignore", "pipe", "ignore"]
@@ -23,11 +36,11 @@ async function launch(t, settings = {}) {
   return "http://127.0.0.1:" + port;
 }
 
-test("a missing Vercel configuration gives a setup page and keeps classroom endpoints closed", async (t) => {
+test("a missing Vercel configuration returns setup information and keeps classroom endpoints closed", async (t) => {
   const base = await launch(t);
-  const home = await fetch(base + "/");
-  assert.equal(home.status, 503);
-  assert.match(await home.text(), /needs its Vercel environment settings/);
+  const session = await fetch(base + "/api/session");
+  assert.equal(session.status, 503);
+  assert.equal((await session.json()).status, "setup_required");
   const health = await fetch(base + "/healthz");
   assert.equal(health.status, 503);
   assert.deepEqual(await health.json(), {
