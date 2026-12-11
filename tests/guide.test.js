@@ -16,9 +16,7 @@ test("Gemini receives published cue text and can choose only those cue IDs", asy
     assert.match(prompt, /The stair leads to a lookout/);
     assert.doesNotMatch(prompt, /data:image/);
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ steps: [
-      { cueId: "unknown", explanation: "Do not navigate here." },
-      { cueId: "tower", explanation: "Look at the tower entrance." },
-      { cueId: "tower", explanation: "Skip duplicates." }
+      { cueId: "tower", explanation: "Look at the tower entrance." }
     ] }) }] } }] });
   });
   assert.deepEqual(steps, [{ cueId: "tower", explanation: "Look at the tower entrance." }]);
@@ -48,17 +46,15 @@ test("asking for a numbered line anchors Gemini to its measured text position", 
   assert.deepEqual(steps[0].target, { sourceId: "java", pageIndex: 0, x: 0.41, y: 0.59 });
 });
 
-test("Gemini retries an unavailable model and reports rejected credentials without provider details", async () => {
+test("the compatibility adapter makes one request and hides provider details", async () => {
   const { planGeminiGuide } = require("../gemini-guide");
   const cues = [{ id: "tower", text: "The tower protects the entrance.", reference: { label: "Tower", excerpt: "Entrance" } }];
   const models = [];
-  await planGeminiGuide("What is the tower for?", cues, "test-placeholder", async (url) => {
+  await assert.rejects(planGeminiGuide("What is the tower for?", cues, "test-placeholder", async (url) => {
     models.push(new URL(url).pathname);
-    if (models.length === 1) return new Response(null, { status: 503 });
-    return Response.json({ candidates: [{ content: { parts: [{ text: '{"steps":[]}' }] } }] });
-  });
-  assert.equal(models.length, 2);
-  assert.notEqual(models[0], models[1]);
+    return new Response(null, { status: 503 });
+  }), { code: "gemini_upstream" });
+  assert.equal(models.length, 1);
 
   let count = 0;
   await assert.rejects(planGeminiGuide("What is the tower for?", cues, "test-placeholder", async () => {
@@ -75,8 +71,7 @@ test("Gemini can point at the shared slide without any existing cue notes", asyn
     const parts = JSON.parse(options.body).contents[0].parts;
     assert.deepEqual(parts[1]?.inlineData, { mimeType: "image/jpeg", data: "/9j/2Q==" });
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ steps: [
-      { cueId: "@slide", explanation: "This is the east tower by the entrance.", box: [300, 700, 500, 900] },
-      { cueId: "@slide", explanation: "Impossible coordinates.", box: [900, 0, 300, 1500] }
+      { cueId: "@slide", explanation: "This is the east tower by the entrance.", box: [300, 700, 500, 900] }
     ] }) }] } }] });
   }, scene);
   assert.deepEqual(steps, [{

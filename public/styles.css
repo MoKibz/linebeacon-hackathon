@@ -697,3 +697,22 @@ body.presentation-audience { min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+.classroom-sign-in-form {
+  display: grid;
+  gap: 10px;
+  max-width: 26rem;
+}
+
+.classroom-sign-in-form input {
+  padding: 10px 12px;
+  font: inherit;
+}
+
+.classroom-sign-in-form button {
+  justify-self: start;
+}
+
+[data-classroom-mode="supabase"] .workspace-grid.student-workspace:has(#lesson-material[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "notes";
+}

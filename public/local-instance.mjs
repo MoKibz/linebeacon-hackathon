@@ -30,6 +30,7 @@ if (typeof window !== "undefined") {
   } else if (page.pathname === "/present.html") {
     await import("./present.mjs");
   } else {
-    await import("./app.js");
+    const { openClassroomSession } = await import("./classroom-session.mjs");
+    if (await openClassroomSession(page)) await import("./app.js");
   }
 }

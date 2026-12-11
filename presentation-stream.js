@@ -28,7 +28,7 @@ function validScene(scene) {
 
 function getRoom(id) {
   if (!rooms.has(id)) {
-    rooms.set(id, { listeners: new Set(), retired: new Set(), owner: null, scene: null, pointer: null, lease: null });
+    rooms.set(id, { listeners: new Set(), retired: new Set(), owner: null, scene: null, pointer: null, lease: null, revision: 0 });
   }
   return rooms.get(id);
 }
@@ -44,6 +44,7 @@ function emit(room, type, data) {
 function endPresentation(room) {
   clearTimeout(room.lease);
   room.lease = null;
+  room.revision++;
   room.owner = room.scene = room.pointer = null;
   emit(room, "scene", null);
 }
@@ -87,6 +88,7 @@ async function presentationRequest(request, response, url, readJson, sendJson) {
       }
       room.owner = writer;
       if (scene !== undefined) {
+        if (JSON.stringify(room.scene) !== JSON.stringify(scene)) room.revision++;
         room.scene = scene;
         room.pointer = null;
         emit(room, "scene", scene);
@@ -105,7 +107,15 @@ async function presentationRequest(request, response, url, readJson, sendJson) {
 }
 
 function currentPresentation(room) {
-  return rooms.get(room)?.scene || null;
+  const state = rooms.get(room);
+  return { scene: state?.scene || null, revision: state?.revision || 0 };
 }
 
-module.exports = { currentPresentation, presentationRequest };
+function closePresentations() {
+  for (const room of rooms.values()) {
+    clearTimeout(room.lease);
+    for (const response of room.listeners) response.end();
+  }
+}
+
+module.exports = { currentPresentation, presentationRequest, closePresentations };

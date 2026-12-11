@@ -3,12 +3,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { materialRequest } = require("./materials");
-const { currentPresentation, presentationRequest } = require("./presentation-stream");
+const { currentPresentation, presentationRequest, closePresentations } = require("./presentation-stream");
 const { transcriptionRequest } = require("./whisper");
-const { GeminiGuideError, planGeminiGuide } = require("./gemini-guide");
+const { createAIService } = require("./services/ai");
+const { readAIConfig } = require("./services/ai/config");
+const { createAccess, sameOrigin } = require("./services/ai/access");
+const { guideRequest } = require("./services/ai/http");
+const { createSupabasePilot } = require("./services/supabase-pilot");
 
-const port = Number(process.env.PORT ?? 3000);
-const host = process.env.BEACON_HOST;
 const publicDirectory = path.join(__dirname, "public");
 const vendorDirectories = {
   "/vendor/pdf/": path.join(__dirname, "node_modules", "pdfjs-dist"),
@@ -76,24 +78,33 @@ function sendJson(response, statusCode, value) {
 
 function readJson(request, maxSize = 384 * 1024) {
   return new Promise((resolve, reject) => {
-    let body = "";
-    request.setEncoding("utf8");
+    let size = 0;
+    let chunks = [];
+    const tooLarge = () => Object.assign(new Error("Request body is too large."), { status: 413 });
+    if (Number(request.headers["content-length"]) > maxSize) {
+      request.resume();
+      reject(tooLarge());
+      return;
+    }
     request.on("data", (chunk) => {
-      if (body === null) return;
-      if (body.length + chunk.length > maxSize) {
-        reject(new Error("Request body is too large."));
-        body = null;
+      if (!chunks) return;
+      size += chunk.length;
+      if (size > maxSize) {
+        chunks = null;
+        reject(tooLarge());
         return;
       }
-      body += chunk;
+      chunks.push(chunk);
     });
     request.on("end", () => {
+      if (!chunks) return;
       try {
-        resolve(JSON.parse(body));
+        resolve(JSON.parse(Buffer.concat(chunks, size).toString("utf8")));
       } catch {
         reject(new Error("Request body must be valid JSON."));
       }
     });
+    request.once("aborted", () => reject(new Error("Request interrupted.")));
     request.on("error", reject);
   });
 }
@@ -105,42 +116,43 @@ function summarise(text) {
   return summary.length > 240 ? `${summary.slice(0, 237).trimEnd()}...` : summary;
 }
 
-const server = http.createServer(async (request, response) => {
-  const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+async function handleRequest(request, response, { ai, access, config, closing, supabase }) {
+  const requestUrl = new URL(request.url, "http://localhost");
+  const endpoint = requestUrl.pathname;
+  if (request.method === "GET" && ["/healthz", "/readyz"].includes(endpoint)) {
+    return sendJson(response, closing ? 503 : 200, { status: closing ? "stopping" : "ok" });
+  }
+  if (supabase && endpoint.startsWith("/api/")) {
+    return supabase(request, response, requestUrl, { ai, config, sendJson, readJson });
+  }
+  if (endpoint === "/api/session" && request.method === "GET") {
+    return sendJson(response, 200, { mode: "existing" });
+  }
+  const principal = endpoint.startsWith("/api/") ? access.principal(request) : null;
+  function denied(status = principal ? 403 : 401) {
+    request.resume();
+    return sendJson(response, status, { error: status === 401 ? "Sign in to access this lesson." : "This request is not permitted." });
+  }
+  if (endpoint.startsWith("/api/") && config.gateway && !principal) return denied();
+  if (endpoint.startsWith("/api/") && !["GET", "HEAD"].includes(request.method) &&
+      !sameOrigin(request, config.gateway)) return denied(403);
 
   if (requestUrl.pathname === "/api/transcribe") {
     return transcriptionRequest(request, response, sendJson);
   }
-  if (requestUrl.pathname === "/api/guide" && request.method === "GET") {
-    return sendJson(response, 200, { gemini: Boolean(process.env.BEACON_GEMINI_API_KEY) });
+  if (endpoint === "/api/ai/usage" && request.method === "GET") {
+    return principal?.admin ? sendJson(response, 200, ai.usage()) : denied();
   }
-  if (requestUrl.pathname === "/api/guide" && request.method === "POST") {
-    const credential = process.env.BEACON_GEMINI_API_KEY;
-    if (!credential) {
-      request.resume();
-      return sendJson(response, 503, { error: "Gemini is not configured for this Beacon server." });
-    }
-    let guide;
-    try {
-      const body = await readJson(request);
-      const room = typeof body?.room === "string" ? body.room.slice(0, 80) : "";
-      const question = typeof body?.question === "string" ? body.question.trim().slice(0, 500) : "";
-      if (!room || !question || !Array.isArray(body.cueIds)) {
-        return sendJson(response, 400, { error: "Choose lesson notes and enter a question." });
-      }
-      const { cues: available } = getRoom(room);
-      const cues = [...new Set(body.cueIds.slice(0, 12))].map((id) => available.get(id)?.cue).filter(Boolean);
-      const scene = body.includePresentation === true ? currentPresentation(room) : null;
-      if (!cues.length && !scene) return sendJson(response, 400, { error: "This room has no shared page or matching notes." });
-      guide = await planGeminiGuide(question, cues, credential, fetch, scene);
-    } catch (error) {
-      if (error instanceof GeminiGuideError) {
-        return sendJson(response, 502, { code: error.code, error: error.message });
-      }
-      return sendJson(response, 502, { error: "Gemini could not prepare this guide." });
-    }
-    return sendJson(response, 200, { steps: guide });
+  const queryRoom = (requestUrl.searchParams.get("room") || "lab-101").slice(0, 80);
+  if (endpoint === "/api/guide" && request.method === "GET") {
+    const permission = access.forRoom(principal, queryRoom);
+    return permission ? sendJson(response, 200, ai.status(queryRoom, permission)) : denied();
   }
+  if (endpoint === "/api/guide" && request.method === "POST") {
+    return guideRequest(request, response, { principal, access, ai, config, denied, readJson, sendJson, lessonFor });
+  }
+  if (["/api/materials", "/api/material-file", "/api/presentation"].includes(endpoint) &&
+      !access.forRoom(principal, queryRoom, request.method === "POST")) return denied();
   if (["/api/materials", "/api/material-file"].includes(requestUrl.pathname)) {
     return materialRequest(request, response, requestUrl, sendJson);
   }
@@ -149,8 +161,8 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (requestUrl.pathname === "/api/cues" && request.method === "GET") {
-    const roomId = (requestUrl.searchParams.get("room") || "lab-101").slice(0, 80);
-    const room = getRoom(roomId);
+    if (!access.forRoom(principal, queryRoom)) return denied();
+    const room = getRoom(queryRoom);
     const since = Number(requestUrl.searchParams.get("since"));
     if (requestUrl.searchParams.has("since")) {
       const reset = !Number.isSafeInteger(since) || since <= 0 || since > room.revision;
@@ -172,6 +184,7 @@ const server = http.createServer(async (request, response) => {
     try {
       const body = await readJson(request);
       const roomId = typeof body.room === "string" ? body.room.slice(0, 80) : "lab-101";
+      if (!access.forRoom(principal, roomId, true)) return denied();
       const room = getRoom(roomId);
       const creating = request.method === "POST";
       const id = creating ? randomUUID() : body.id;
@@ -275,8 +288,59 @@ const server = http.createServer(async (request, response) => {
     });
     response.end(content);
   });
-});
+}
 
-server.listen(port, host, () => {
-  console.log(`LineBeacon is ready at http://localhost:${server.address().port}`);
-});
+function createBeaconServer(config, options) {
+  const ai = createAIService(config, options);
+  const access = createAccess(config);
+  const supabase = config.supabase && createSupabasePilot(config.supabase, options?.supabaseRequest);
+  let closing = false;
+  const server = http.createServer(async (request, response) => {
+    try {
+      await handleRequest(request, response, { ai, access, config, closing, supabase });
+    } catch {
+      if (!response.headersSent && !response.destroyed) sendJson(response, 500, { error: "Beacon could not complete the request." });
+      else if (!response.writableEnded) response.destroy();
+    }
+  });
+  server.shutdown = () => {
+    if (closing) return;
+    closing = true;
+    ai.close();
+    closePresentations();
+    server.close();
+    setTimeout(() => server.closeAllConnections(), 5000).unref();
+  };
+  server.on("close", ai.close);
+  return server;
+}
+
+function lessonFor(room) {
+  const state = rooms.get(room) || (room === "coding-demo" ? getRoom(room) : null);
+  const cues = state ? Array.from(state.cues.values(), ({ cue }) => cue) : [];
+  const revision = state?.revision || 1;
+  const { scene, revision: materialRevision } = currentPresentation(room);
+  return {
+    cues, revision, scene, materialRevision,
+    isCurrent: () => (rooms.get(room)?.revision || 1) === revision && currentPresentation(room).revision === materialRevision
+  };
+}
+
+if (require.main === module) {
+  try {
+    const config = readAIConfig(process.env);
+    const port = Number(process.env.PORT ?? 3000);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid server configuration: PORT");
+    const server = createBeaconServer(config);
+    process.once("SIGTERM", server.shutdown);
+    process.once("SIGINT", server.shutdown);
+    server.listen(port, process.env.BEACON_HOST, () => {
+      console.log("LineBeacon is ready at http://localhost:" + server.address().port);
+    });
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { createBeaconServer };

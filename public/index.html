@@ -19,6 +19,20 @@
       </header>
 
       <main id="main">
+        <section id="classroom-sign-in" class="welcome-panel" aria-labelledby="classroom-sign-in-heading" hidden>
+          <div class="welcome-copy">
+            <h1 id="classroom-sign-in-heading">Sign in to LineBeacon</h1>
+            <form id="classroom-sign-in-form" class="classroom-sign-in-form" method="post" action="/api/session">
+              <label for="classroom-email">Email</label>
+              <input id="classroom-email" type="email" autocomplete="username" required>
+              <label for="classroom-password">Password</label>
+              <input id="classroom-password" type="password" autocomplete="current-password" required>
+              <button class="button button-dark" type="submit">Sign in</button>
+            </form>
+            <p id="classroom-sign-in-status" role="status"></p>
+            <button id="classroom-sign-out-denied" class="button button-quiet" type="button" hidden>Sign out</button>
+          </div>
+        </section>
         <section id="welcome" class="welcome-panel" hidden>
           <div class="welcome-copy">
             <p class="eyebrow">A shared place to find your way back</p>
@@ -49,6 +63,7 @@
               <p class="room-subtitle" id="page-subtitle"></p>
             </div>
             <div class="room-actions">
+              <button id="classroom-sign-out" class="button button-quiet" type="button" hidden>Sign out</button>
               <button id="lecturer-mic" class="button button-quiet" type="button" aria-pressed="false" hidden>Enable mic</button>
               <a id="open-presentation" class="button button-dark" href="/present.html" target="_blank" rel="noopener" hidden>Open screen-share view ↗</a>
               <button id="share-room" class="button button-quiet" type="button" aria-label="Copy student room link">Copy student link</button>
@@ -240,14 +255,15 @@
                 <div class="beacon-controls">
                   <button id="enable-voice" class="button button-voice" type="button">Enable voice</button>
                   <label class="sr-only" for="beacon-request">Ask Beacon for a cue</label>
-                  <input id="beacon-request" type="text" placeholder="Try “the missing last item”…">
+                  <input id="beacon-request" type="text" maxlength="1000" aria-describedby="beacon-ai-privacy" placeholder="Try “the missing last item”…">
                   <button id="ask-beacon" class="button button-ask" type="button">Ask</button>
                 </div>
                 <div class="guide-options">
                   <button id="start-guide" class="button button-dark" type="button">Guide me</button>
                   <label><input id="guide-audio" type="checkbox"> Read guide aloud</label>
-                  <label id="guide-gemini-option" hidden><input id="guide-gemini" type="checkbox"> Use Gemini <span>Sends this question, the current shared page, and selected lesson notes to Google.</span></label>
                 </div>
+                <p id="beacon-ai-privacy" class="beacon-description">Where enabled for your classroom, Beacon may send questions and relevant teaching materials to Google Gemini for AI explanations.</p>
+                <p id="beacon-ai-status" class="guide-caption" role="status" aria-live="polite" aria-atomic="true">Beacon ready</p>
                 <div id="beacon-trace" class="beacon-trace" aria-live="polite" aria-label="Beacon action trace"></div>
                 <div id="beacon-choices" class="beacon-choices" hidden></div>
               </section>

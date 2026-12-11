@@ -1,8 +1,21 @@
 # LineBeacon
 
-LineBeacon is a local teaching web app. A lecturer shares slides or a document, selects a passage with the cursor, and starts a cue. Students see the shared page and lesson notes as Beacon transcribes the explanation.
+LineBeacon connects a lecturer’s explanations to the lines, passages and slides students need to revisit. The native Node.js server serves the lecturer and student app, lesson cues, shared files, live presentation streams and Beacon’s guide API.
 
-## Run locally on Windows
+## Start locally
+
+Use Node.js 24 or later.
+
+    npm ci
+    npm start
+
+Open http://localhost:3000. The synthetic lesson is at http://localhost:3000/?view=student&room=coding-demo. It supports navigation, lesson search, note guides and read-aloud with an on-device voice. Whisper uses its existing optional loopback inference endpoint.
+
+For a one-time Gemini setup, copy [.env.example](.env.example) to .env. In that private file, set BEACON_GEMINI_API_KEY, enable BEACON_AI_EXTERNAL_ALLOWED and list approved rooms in BEACON_AI_ALLOWED_ROOMS. Keep the loopback bind for local Gemini testing. Enable BEACON_AI_ALLOW_IMAGES only if the approval covers slide images. Subsequent npm start runs load .env automatically. Hosting environments use their secret store and service configuration.
+
+Students use the existing text and voice controls. Beacon resolves local actions first, then sends relevant lesson evidence for an explanation if the classroom and user permit external processing. The student UI discloses when Google may receive their question or lesson material and labels AI interpretations. If Google is unavailable, students can continue using the lesson feed and navigation.
+
+## Try the lecturer and student example on Windows
 
 Install Node.js 24, then run these commands in PowerShell from the repository folder.
 
@@ -28,12 +41,33 @@ Download a [whisper.cpp Windows release](https://github.com/ggml-org/whisper.cpp
 
 Allow microphone access when prompted. Beacon sends microphone audio to the local Whisper server. Notes and uploads are held in memory for the running Beacon session.
 
-## Optional Gemini guide
+## Verify
 
-Gemini is off by default. Set **BEACON_GEMINI_API_KEY** privately in the server’s environment before starting Beacon to enable the student guide. When a student selects **Use Gemini**, Beacon sends the question and relevant shared material to Google. The guide can point at a PDF line, a slide region, or a document passage.
+    npm test
+    npm run benchmark:ai
 
-## Tests
+The benchmark simulates 100 students with a mocked provider. The optional live check requires a configured credential and permission to send one synthetic question to Google.
 
-~~~powershell
-npm.cmd test
-~~~
+    npm run smoke:gemini -- --confirm
+
+See the [AI implementation and pilot deployment guide](docs/ai-deployment.md) for the audit, models, policies and operational limits.
+
+## Try the Supabase classroom locally
+
+Apply the [classroom migration](supabase/migrations/20261211000000_create_classroom_demo.sql). In Supabase Auth, create a confirmed test user and add their user ID to room_members for coding-demo with the student role.
+
+Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env and change BEACON_ACCESS_MODE to supabase. Start with npm start and open http://127.0.0.1:3000/?view=student&room=coding-demo. Sign in with the test account to read the Supabase lesson notes. The pilot uses a browser session cookie for up to an hour. Sign in again when it expires.
+
+This mode is a read-only classroom preview with local lesson guides. Hosted Gemini, file uploads, live presentations and lecturer editing require their shared-storage and usage controls before they can be enabled here.
+
+## Publish the classroom preview to Vercel
+
+Vercel detects the Node.js entry point in src/server.ts. For a project already connected to GitHub, set these in the Vercel project's Environment Variables. Select Production when main is the production branch. Select Preview as well if you want to test branch deployments.
+
+| Setting | Value |
+| --- | --- |
+| BEACON_ACCESS_MODE | supabase |
+| SUPABASE_URL | The Supabase project URL |
+| SUPABASE_PUBLISHABLE_KEY | The Supabase publishable key |
+
+A GitHub-connected project deploys from its configured branch. For a CLI-only preview, use npx.cmd vercel link and npx.cmd vercel deploy. Open the Vercel HTTPS URL and sign in as your test student. The local .env is excluded from the upload by .vercelignore. The hosted entry point serves the Supabase classroom preview and keeps Gemini disabled while the shared usage controls are being implemented.

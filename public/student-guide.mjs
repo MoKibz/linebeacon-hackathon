@@ -1,18 +1,26 @@
-export function setupStudentGuide({ roomId, goToCue, pointInPresentation }) {
+import { lessonIntent } from "./lesson-intent.mjs";
+
+export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getContext, onLocal }) {
   const pointer = document.querySelector("#beacon-pointer");
   const panel = document.querySelector("#beacon-guide");
   const caption = document.querySelector("#guide-caption");
   const narration = document.querySelector("#guide-narration");
   const next = document.querySelector("#guide-next");
   const audio = document.querySelector("#guide-audio");
-  const geminiOption = document.querySelector("#guide-gemini-option");
-  const gemini = document.querySelector("#guide-gemini");
+  const status = document.querySelector("#beacon-ai-status");
+  const privacy = document.querySelector("#beacon-ai-privacy");
   let session = null;
   let target = null;
   let timer;
 
-  fetch("/api/guide", { cache: "no-store" }).then(async (response) => {
-    if (response.ok && (await response.json()).gemini) geminiOption.hidden = false;
+  const statusUrl = "/api/guide?" + new URLSearchParams({ room: roomId });
+  fetch(statusUrl, { cache: "no-store" }).then(async (response) => {
+    if (!response.ok) return;
+    const state = await response.json();
+    privacy.textContent = !state.external ? "Beacon uses lesson materials in this classroom." :
+      "Beacon may send your question and relevant lesson excerpts" +
+      (state.images ? " or a shared slide image" : "") + " to Google Gemini for an AI explanation.";
+    if (!session) status.textContent = state.state === "unavailable" ? "AI temporarily unavailable" : "Beacon ready";
   }).catch(() => {});
 
   function movePointer() {
@@ -33,7 +41,8 @@ export function setupStudentGuide({ roomId, goToCue, pointInPresentation }) {
     session = target = null;
     clearTimeout(timer);
     pointer.hidden = panel.hidden = true;
-    pointInPresentation(null);
+    pointToTarget(null);
+    status.textContent = "Beacon ready";
   }
 
   function localVoice() {
@@ -51,7 +60,7 @@ export function setupStudentGuide({ roomId, goToCue, pointInPresentation }) {
     if (!step) {
       caption.textContent = "Guide complete";
       pointer.hidden = true;
-      pointInPresentation(null);
+      pointToTarget(null);
       next.disabled = true;
       return;
     }
@@ -59,7 +68,7 @@ export function setupStudentGuide({ roomId, goToCue, pointInPresentation }) {
     const stillActive = () => session === current;
     try {
       const liveTarget = step.target || step.cue?.reference;
-      const pointedAtLivePage = pointInPresentation(liveTarget);
+      const pointedAtLivePage = pointToTarget(liveTarget);
       const destination = !pointedAtLivePage && step.cue ? await goToCue(step.cue, stillActive) : null;
       if (!stillActive()) return;
       target = destination;
@@ -101,55 +110,55 @@ export function setupStudentGuide({ roomId, goToCue, pointInPresentation }) {
   window.addEventListener("pagehide", stop);
 
   return {
-    get usesGemini() {
-      return !geminiOption.hidden && gemini.checked;
-    },
-    async start(question, cues) {
+    stop,
+    async start(question) {
       stop();
       panel.hidden = false;
-      const useGemini = !geminiOption.hidden && gemini.checked;
-      if (!cues.length && !useGemini) {
-        caption.textContent = "Lesson guide";
-        narration.textContent = "Ask about a lesson note once a cue appears, or use Gemini to ask about the shared page.";
-        next.disabled = true;
-        return;
-      }
       const current = {
-        index: -1, moving: false, speaking: false, engine: "Lesson notes",
-        steps: cues.slice(0, 4).map((cue) => ({ cue, explanation: cue.text })),
+        index: -1, moving: false, speaking: false, steps: [],
         controller: new AbortController()
       };
       session = current;
-      caption.textContent = "Preparing guide";
+      const intent = lessonIntent(question);
+      status.textContent = ["explain", "visual", "guide"].includes(intent.category) ?
+        "Preparing explanation" : "Searching lesson materials";
+      caption.textContent = "";
       narration.textContent = "";
       next.disabled = true;
-      if (useGemini) {
-        try {
-          const response = await fetch("/api/guide", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ room: roomId, question, cueIds: cues.map(({ id }) => id), includePresentation: true }),
-            signal: current.controller.signal
-          });
-          const data = await response.json();
-          if (!response.ok || !Array.isArray(data.steps)) {
-            throw new Error(typeof data.error === "string" ? data.error : "Beacon could not read the Gemini response.");
-          }
-          const choices = new Map(cues.map((cue) => [cue.id, cue]));
-          current.steps = data.steps
-            .filter((step) => (step.target || choices.has(step.cueId)) && typeof step.explanation === "string")
-            .map((step) => ({ cue: choices.get(step.cueId), target: step.target, explanation: step.explanation }));
-          current.engine = "Gemini";
-        } catch (error) {
-          current.engine = "Gemini unavailable";
-          current.guideError = error.message;
+      let data;
+      const context = getContext();
+      try {
+        const response = await fetch("/api/guide", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ room: roomId, question, ...context }),
+          signal: current.controller.signal
+        });
+        if (response.ok) data = await response.json();
+        else if ([400, 413].includes(response.status)) {
+          data = { route: "local", message: "Check the question length or choose a reference from this lesson." };
         }
+      } catch {
+        // Local actions can still use the notes already loaded in the browser.
       }
       if (session !== current) return;
+      if ((data?.action && data.action !== "guide") || !data) {
+        if (onLocal(data, question, intent)) {
+          if (panel.contains(document.activeElement)) caption.textContent = "Using lesson notes";
+          else panel.hidden = true;
+          status.textContent = "Using lesson notes";
+          return;
+        }
+      }
+      current.engine = data?.route === "ai" ? "AI explanation" : "Lesson notes";
+      current.steps = (data?.steps || []).map((step) => ({ ...step, cue: getCue(step.cueId) }))
+        .filter((step) => step.target || step.cue);
+      status.textContent = data?.route === "ai" ? "Beacon ready" :
+        data?.route === "local" ? "Using lesson notes" : "AI temporarily unavailable";
       if (!current.steps.length) {
-        caption.textContent = current.engine;
-        narration.textContent = current.engine === "Gemini"
-          ? "I couldn’t find an answer on the shared page or in the lesson notes."
-          : current.guideError || "I couldn’t connect to Gemini. Try again or check the server configuration.";
+        caption.textContent = data?.route === "unavailable" || !data ? "AI temporarily unavailable" : current.engine;
+        narration.textContent = data?.message || (data?.steps?.length
+          ? "The guide reference changed. Ask Beacon again about the current page."
+          : "You can still open and read lesson notes from the lesson feed.");
         return;
       }
       await advance(current);

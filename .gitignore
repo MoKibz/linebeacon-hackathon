@@ -1,8 +1,11 @@
 node_modules/
 .env
 .env.*
+!.env.example
+*.local.env
 *.log
 *.wav
 /models/
 /data/
 /public/beacon-local.json
+coverage/

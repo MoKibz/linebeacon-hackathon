@@ -287,10 +287,10 @@ export function setupDocuments({ roomId, selectCue, leaveCue, showMenu, cueActio
       const currentPage = page;
       return () => source === currentSource && page === currentPage && placeCue(passage);
     },
-    async reopen(reference) {
+    async reopen(reference, { focus = true } = {}) {
       if (source?.id !== reference.sourceId) return false;
       if (reference.pageIndex !== page && !await goTo(reference.pageIndex)) return false;
-      if (!showPassage(reference, true)) return false;
+      if (!showPassage(reference, focus)) return false;
       if (!readOnly) {
         selected = reference;
         selectCue(reference);

@@ -4,25 +4,16 @@ import { setupSlides } from "./slides.mjs";
 import { setupDocuments } from "./documents.mjs";
 import { setupSharedMaterials } from "./shared-materials.mjs";
 import { setupStudentGuide } from "./student-guide.mjs";
+import { resolveCues } from "./lesson-intent.mjs";
+import { codeLines } from "./demo-code.mjs";
 import { startWhisperMicrophone } from "./whisper-mic.mjs";
 import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs";
 
 (() => {
-  const codeLines = [
-    "import java.util.ArrayList;",
-    "import java.util.List;",
-    "public class Search {",
-    "    public List<String> matching(List<String> items, String query) {",
-    "        List<String> results = new ArrayList<>();",
-    "        for (String item : items) if (item.contains(query)) results.add(item);",
-    "        // The end index is exclusive; subtracting one drops the last result.",
-    "        return results.subList(0, results.size() - 1);",
-    "    }",
-    "}"
-  ];
   const params = new URLSearchParams(window.location.search);
   const view = params.get("view");
   const isLecturer = view === "lecturer";
+  const supabasePilot = document.body.dataset.classroomMode === "supabase";
   const roomId = roomFromSearch(window.location.search);
   const welcome = document.querySelector("#welcome");
   const room = document.querySelector("#room");
@@ -71,7 +62,11 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   const sharedMaterials = setupSharedMaterials({
     roomId, isLecturer, currentSource, openSource: openShared, showToast
   });
-  const studentGuide = view === "student" ? setupStudentGuide({ roomId, goToCue: guideTarget, pointInPresentation }) : null;
+  let currentCueId = null;
+  const studentGuide = view === "student" ? setupStudentGuide({
+    roomId, goToCue: guideTarget, pointToTarget, getCue: (id) => cuesById.get(id), getContext: guideContext,
+    onLocal: applyLocalResult
+  }) : null;
   const cueContext = document.querySelector("#cue-context");
   const cueContextAction = document.querySelector("#cue-context-action");
   let contextTarget = null;
@@ -294,7 +289,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     updateSourceActions();
   }
 
-  async function openShared(id, reference, stillActive = () => true) {
+  async function openShared(id, reference, stillActive = () => true, focus = true) {
     try {
       const shared = sharedMaterials.get(id);
       if (!shared) return false;
@@ -307,7 +302,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
       }
       if (!stillActive()) return false;
       showSourceMode(mode);
-      if (reference) await viewer.reopen(reference);
+      if (reference) await viewer.reopen(reference, { focus });
       if (!stillActive()) return false;
       material.scrollIntoView({ block: "nearest" });
       return true;
@@ -514,7 +509,8 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     }
   }
 
-  function openReference(cue) {
+  function openReference(cue, focus = true) {
+    if (!isLecturer && cuesById.has(cue.id)) currentCueId = cue.id;
     if (["slide", "document"].includes(cue.reference.kind)) {
       if (lecturer) {
         showSourceMode(cue.reference.kind === "slide" ? "slides" : "document");
@@ -531,8 +527,8 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
         return true;
       }
       const passage = card?.querySelector(".note-passage");
-      if (sharedMaterials.get(cue.reference.sourceId)) openShared(cue.reference.sourceId, cue.reference);
-      else passage?.focus();
+      if (sharedMaterials.get(cue.reference.sourceId)) openShared(cue.reference.sourceId, cue.reference, undefined, focus);
+      else if (focus) passage?.focus();
       return Boolean(passage);
     }
     showCodingExample();
@@ -542,25 +538,30 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
       return false;
     }
     target.scrollIntoView({ behavior: "smooth", block: "center" });
-    target.focus({ preventScroll: true });
+    if (focus) target.focus({ preventScroll: true });
     setReference(target);
     return true;
   }
 
-  function pointInPresentation(target) {
+  function pointToTarget(target) {
+    if (target?.targetId && /^code-line-\d{1,2}$/.test(target.targetId)) {
+      return openReference({ reference: target }, false);
+    }
     const stage = liveFrame.contentDocument?.querySelector(".presentation-stage");
     const matches = target?.sourceId && stage && stage.dataset.sourceId === target.sourceId &&
-      stage.dataset.pageIndex === String(target.pageIndex) &&
-      (Number.isSafeInteger(target.blockIndex) || (Number.isFinite(target.x) && Number.isFinite(target.y)));
-    liveFrame.contentWindow?.postMessage({ type: "beacon-target", target: matches ? target : null }, location.origin);
+      stage.dataset.pageIndex === String(target.pageIndex);
+    const marked = matches && (Number.isSafeInteger(target.blockIndex) ||
+      (Number.isFinite(target.x) && Number.isFinite(target.y)));
+    liveFrame.contentWindow?.postMessage({ type: "beacon-target", target: marked ? target : null }, location.origin);
     if (matches) liveFrame.scrollIntoView({ block: "nearest" });
     return Boolean(matches);
   }
 
   async function guideTarget(cue, stillActive) {
+    currentCueId = cue.id;
     const { reference } = cue;
     if (reference.sourceId && sharedMaterials.get(reference.sourceId) &&
-        await openShared(reference.sourceId, reference, stillActive)) {
+        await openShared(reference.sourceId, reference, stillActive, false)) {
       if (reference.kind === "slide") {
         return slideWorkspace.querySelector(".slide-marker:not([hidden])") || document.querySelector("#slide-stage");
       }
@@ -569,7 +570,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     }
     if (!stillActive()) return null;
     if (["code", "table"].includes(reference.kind)) {
-      openReference(cue);
+      openReference(cue, false);
       const target = document.querySelector(`[data-target-id="${CSS.escape(reference.targetId)}"]`);
       if (target) return target;
     }
@@ -584,29 +585,26 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
       showToast("Read aloud is not supported in this browser.");
       return false;
     }
+    const voices = window.speechSynthesis.getVoices().filter((voice) => voice.localService);
+    const language = (navigator.language || "en").split("-")[0].toLowerCase();
+    const voice = voices.find((item) => item.lang.toLowerCase().split("-")[0] === language) || voices[0];
+    if (!voice) {
+      showToast("No on-device read-aloud voice is available.");
+      return false;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(`${cue.reference.label}. ${cue.text}`);
-    utterance.lang = navigator.language || "en-US";
+    utterance.voice = voice;
     window.speechSynthesis.speak(utterance);
     return true;
   }
 
-  function tokens(text) {
-    return new Set(
-      text.toLowerCase().replace(/[^a-z0-9\s-]/g, " ").split(/\s+/)
-        .filter((word) => word.length > 2 && !["the", "and", "for", "one", "about", "back", "find", "take", "cue", "with", "this", "that", "from"].includes(word))
-    );
-  }
-
-  function findCue(request) {
-    const queryTokens = tokens(request);
-    const ranked = Array.from(cuesById.values()).map((cue) => {
-      const content = `${cue.reference.label} ${cue.reference.excerpt} ${cue.text} ${cue.notes || ""}`;
-      const cueTokens = tokens(content);
-      const overlap = Array.from(queryTokens).filter((token) => cueTokens.has(token)).length;
-      return { cue, score: overlap / Math.max(1, queryTokens.size) };
-    }).filter((result) => result.score > 0).sort((a, b) => b.score - a.score);
-    return ranked;
+  function guideContext() {
+    const source = !material.hidden && currentSource();
+    const active = source && Array.from(cuesById.values()).some(({ reference }) =>
+      reference.sourceId === source.id && reference.pageIndex === source.pageIndex)
+      ? { sourceId: source.id, pageIndex: source.pageIndex } : null;
+    return { currentCueId: cuesById.has(currentCueId) ? currentCueId : null, active };
   }
 
   function traceStep(label, value) {
@@ -621,72 +619,57 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     beaconTrace.append(item);
   }
 
-  function runBeacon(request, chosenCue) {
-    const normalized = request.toLowerCase();
+  function runBeacon(request) {
     beaconTrace.replaceChildren();
     beaconChoices.replaceChildren();
     beaconChoices.hidden = true;
     traceStep("REQUEST", request);
+    studentGuide?.start(request);
+  }
 
-    if (!chosenCue && studentGuide && (studentGuide.usesGemini ||
-        /\b(explain|guide|teach)\b|walk me through|^(where|what|why|how)\b/.test(normalized))) {
-      runGuide(request);
-      return;
+  function applyLocalResult(data, request, intent) {
+    if (data?.target) {
+      const opened = pointToTarget(data.target);
+      traceStep("ACTION", opened ? "Opened the lesson reference." : "That shared page changed. Try again.");
+      return true;
     }
-
-    if (/\b(read|say|speak|hear)\b/.test(normalized) && /\b(current|this|it)\b/.test(normalized) && !/\babout\b/.test(normalized)) {
-      const cue = chosenCue || Array.from(cuesById.values()).at(-1);
-      if (!cue) {
-        traceStep("MATCH", "No lesson note is available yet.");
-        traceStep("ACTION", "No action taken.");
-        return;
+    let action = data?.choiceAction || data?.action;
+    let matches = (data?.cueIds || (data?.cueId ? [data.cueId] : [])).map((id) => cuesById.get(id)).filter(Boolean);
+    if (!data && ["navigate", "read", "search"].includes(intent.category)) {
+      matches = resolveCues(request, intent, Array.from(cuesById.values()), currentCueId, guideContext().active);
+      action = intent.category === "read" ? "read" : "navigate";
+    }
+    if (!action || action === "choose") return false;
+    const useCue = (cue, focus = false) => {
+      currentCueId = cue.id;
+      traceStep("MATCH", cue.reference.label + " — " + cue.text);
+      if (action === "read") {
+        traceStep("ACTION", readCue(cue) ? "Reading the lesson note aloud." : "Read aloud is unavailable.");
+      } else {
+        traceStep("ACTION", openReference(cue, focus) ? "Opened the lesson reference." : "That reference is unavailable.");
       }
-      traceStep("MATCH", `${cue.reference.label} — ${cue.text}`);
-      const read = readCue(cue);
-      traceStep("ACTION", read ? "readCue · reading the matched cue aloud" : "Read aloud is unavailable.");
-      return;
-    }
-
-    const ranked = chosenCue ? [{ cue: chosenCue, score: 1 }] : findCue(request);
-    if (!ranked.length || ranked[0].score < 0.18) {
-      traceStep("MATCH", "No matching cue found. Try a phrase from the explanation or reference.");
-      traceStep("ACTION", "No action taken.");
-      return;
-    }
-    const closeMatches = ranked.filter((result) => result.score >= ranked[0].score * 0.8);
-    if (!chosenCue && closeMatches.length > 1) {
-      traceStep("MATCH", `${closeMatches.length} cues are a close match.`);
-      traceStep("ACTION", "Choose which reference to open.");
-      closeMatches.slice(0, 3).forEach(({ cue }) => {
+    };
+    if (matches.length > 1) {
+      traceStep("ACTION", "Choose a lesson note.");
+      matches.forEach((cue) => {
         const choice = document.createElement("button");
         choice.type = "button";
         choice.className = "choice-button";
-        choice.textContent = `${cue.reference.label} — ${cue.text}`;
-        choice.addEventListener("click", () => runBeacon(request, cue));
+        choice.textContent = cue.reference.label + " — " + cue.text;
+        choice.addEventListener("click", () => useCue(cue, action !== "read"));
         beaconChoices.append(choice);
       });
       beaconChoices.hidden = false;
-      return;
-    }
-    const cue = ranked[0].cue;
-    traceStep("MATCH", `${cue.reference.label} — ${cue.text}`);
-    const opened = openReference(cue);
-    if (/\b(read|say|speak|hear)\b/.test(normalized)) {
-      const read = readCue(cue);
-      traceStep("ACTION", `openReference · moved focus to source; readCue · ${read ? "reading aloud" : "unavailable"}`);
+    } else if (matches.length === 1) {
+      useCue(matches[0]);
     } else {
-      traceStep("ACTION", opened ? "openReference · scrolled to the source and moved keyboard focus" : "openReference · source unavailable");
+      traceStep("MATCH", "No matching lesson note is available.");
     }
+    return true;
   }
 
-  function runGuide(request) {
-    const ranked = request ? findCue(request).map(({ cue }) => cue) : [];
-    const cues = Array.from(cuesById.values());
-    const candidates = [...new Set([...ranked, ...cues])].slice(0, 12);
-    studentGuide?.start(request || "Walk me through the lesson notes.", candidates);
-  }
-
-  document.querySelector("#start-guide").addEventListener("click", () => runGuide(beaconRequest.value.trim()));
+  document.querySelector("#start-guide").addEventListener("click", () =>
+    runBeacon(beaconRequest.value.trim() || "Walk me through the lesson notes."));
 
   document.querySelector("#ask-beacon").addEventListener("click", () => {
     const request = beaconRequest.value.trim();
@@ -762,10 +745,15 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
       ? "Open slides or a document, point at a detail, and say “Start cue”."
       : "Follow the teacher’s screen and read live notes.";
     if (isLecturer) showSourceMode("slides");
-    sharedMaterials.refresh();
     loadCues(true);
-    window.setInterval(() => loadCues(false), 1000);
-    if (!isLecturer) {
+    if (supabasePilot) {
+      document.querySelector("#enable-voice").hidden = true;
+      document.querySelector("#page-subtitle").textContent = "Open and read notes from your classroom.";
+    } else {
+      sharedMaterials.refresh();
+      window.setInterval(() => loadCues(false), 1000);
+    }
+    if (!isLecturer && !supabasePilot) {
       document.querySelector("#student-presentation").hidden = false;
       liveFrame.src = `/present.html?${new URLSearchParams({ view: "student", room: roomId })}`;
       window.setInterval(sharedMaterials.refresh, 2200);
