@@ -1,25 +1,26 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "",
-  "outputDirectory": "public",
-  "functions": {
-    "api/*.js": { "includeFiles": "public/{demo-code,lesson-intent}.mjs" }
-  },
-  "rewrites": [
-    { "source": "/healthz", "destination": "/api/health" },
-    { "source": "/readyz", "destination": "/api/health" }
-  ],
-  "headers": [
+  "builds": [
     {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:"
-        }
-      ]
-    }
+      "src": "api/*.js",
+      "use": "@vercel/node",
+      "config": { "includeFiles": ["public/demo-code.mjs", "public/lesson-intent.mjs"] }
+    },
+    { "src": "public/**", "use": "@vercel/static" }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:"
+      },
+      "continue": true
+    },
+    { "src": "/(?:healthz|readyz)", "dest": "/api/health.js" },
+    { "src": "/api/(session|cues|guide|health)", "dest": "/api/$1.js" },
+    { "src": "/api/(.*)", "status": 404 },
+    { "src": "/", "dest": "/public/index.html" },
+    { "src": "/(.*)", "dest": "/public/$1" }
   ]
 }
