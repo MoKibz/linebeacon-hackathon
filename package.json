@@ -8,6 +8,7 @@
     "start": "node --env-file-if-exists=.env server.js",
     "start:production": "node server.js",
     "test": "node --test",
+    "build": "node build-static.js",
     "smoke:gemini": "node scripts/gemini-smoke.js",
     "benchmark:ai": "node scripts/benchmark-ai.js"
   },

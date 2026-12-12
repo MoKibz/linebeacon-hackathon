@@ -1,6 +1,7 @@
 import { highlightStorageKey, roomFromSearch } from "./lecture.mjs";
 import { setupLecturer } from "./lecturer.mjs";
 import { setupClassroomLecturer } from "./classroom-lecturer.mjs";
+import { setupClassroomSlideShare, watchClassroomSlides } from "./classroom-slides.mjs";
 import { setupSlides } from "./slides.mjs";
 import { setupDocuments } from "./documents.mjs";
 import { setupSharedMaterials } from "./shared-materials.mjs";
@@ -50,6 +51,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   const lecturer = hostedLecturer || (isLecturer ? setupLecturer(roomId, {
     openReference, showToast, cursorCue: () => activeViewer().captureAtCursor(), onCueState: broadcastCueState
   }) : null);
+  const onClassroomSlide = hostedLecturer ? setupClassroomSlideShare(roomId) : null;
   const viewerOptions = {
     roomId,
     selectCue: lecturer?.select,
@@ -61,7 +63,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     onSourceChange: updateSourceActions,
     readOnly: !isLecturer
   };
-  const slides = setupSlides(viewerOptions);
+  const slides = setupSlides({ ...viewerOptions, onFrame: onClassroomSlide });
   const documents = setupDocuments(viewerOptions);
   const sharedMaterials = setupSharedMaterials({
     roomId, isLecturer, currentSource, openSource: openShared, showToast
@@ -275,7 +277,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
 
   function updateSourceActions() {
     const source = currentSource();
-    pdfMode.hidden = !source || source.files.length !== 1 || !/\.pdf$/i.test(source.files[0].name);
+    pdfMode.hidden = supabasePilot || !source || source.files.length !== 1 || !/\.pdf$/i.test(source.files[0].name);
     pdfMode.textContent = sourceMode === "document" ? "View PDF as slides" : "Read PDF as text";
     sharedMaterials.updateShare();
   }
@@ -424,7 +426,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     readButton.textContent = "Read aloud";
     readButton.addEventListener("click", () => readCue(cue));
     actions.append(goButton);
-    if (hostedLecturer && ["code", "table"].includes(cue.reference.kind)) {
+    if (hostedLecturer && ["code", "table", "slide"].includes(cue.reference.kind)) {
       const editButton = document.createElement("button");
       editButton.className = "cue-action";
       editButton.type = "button";
@@ -776,19 +778,22 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     document.querySelector("#page-subtitle").textContent = isLecturer
       ? "Open slides or a document, point at a detail, and say “Start cue”."
       : "Follow the teacher’s screen and read live notes.";
-    if (hostedLecturer) showCodingExample();
-    else if (isLecturer) showSourceMode("slides");
+    if (isLecturer) showSourceMode("slides");
     loadCues(true);
     if (supabasePilot) {
       document.querySelector("#enable-voice").hidden = true;
       document.querySelector("#page-subtitle").textContent = hostedLecturer
-        ? "Choose a line or table cell, then write and publish a note for your students."
-        : "Open and read notes from your classroom.";
+        ? "Upload a deck, then share your current slide live."
+        : "Follow the lecturer’s slides and read notes from your classroom.";
       document.querySelector("#cue-empty").textContent = "Published notes will appear here.";
       if (hostedLecturer) {
-        for (const id of ["back-to-slides", "lecturer-mic", "microphone-status", "capture-status", "open-presentation", "source-modes"]) {
+        for (const id of ["lecturer-mic", "microphone-status", "capture-status", "open-presentation", "source-modes"]) {
           document.querySelector("#" + id).hidden = true;
         }
+        document.querySelector("#slide-workspace .slide-help").textContent =
+          "Use the slide arrows to move through your deck. Click a point to write a note for students.";
+      } else {
+        watchClassroomSlides(roomId);
       }
       window.setInterval(() => {
         if (!document.hidden) loadCues(false);

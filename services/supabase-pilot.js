@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const { sameOrigin } = require("./ai/access");
 const { guideRequest } = require("./ai/http");
+const { classroomPresentation, isSlideImage, uuid } = require("./classroom-presentation");
 
 const cookieName = "beacon_session";
 const jwt = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -16,14 +17,21 @@ function noteContent(body) {
   const { reference, text, notes } = body;
   if (typeof text !== "string" || !text.trim() || text.length > 4000 ||
       (notes !== undefined && (typeof notes !== "string" || notes.length > 12000)) ||
-      !["code", "table"].includes(reference?.kind) ||
+      !["code", "table", "slide"].includes(reference?.kind) ||
       typeof reference.targetId !== "string" || !reference.targetId.trim() ||
       typeof reference.label !== "string" || !reference.label.trim() || typeof reference.excerpt !== "string") return null;
+  const isSlide = reference.kind === "slide";
+  if (isSlide && (typeof reference.sourceId !== "string" || !uuid.test(reference.sourceId) ||
+      !Number.isInteger(reference.pageIndex) || reference.pageIndex < 0 || reference.pageIndex >= 5000 ||
+      ![reference.x, reference.y].every((value) => Number.isFinite(value) && value >= 0 && value <= 1) ||
+      !isSlideImage(reference.snapshot, 320000))) return null;
   return {
     text: text.trim(), notes: notes?.trim() || null, live: false,
     reference: {
       targetId: reference.targetId.slice(0, 120), label: reference.label.slice(0, 160),
-      kind: reference.kind, excerpt: reference.excerpt.slice(0, 600)
+      kind: reference.kind, excerpt: reference.excerpt.slice(0, 600),
+      ...(isSlide && { sourceId: reference.sourceId, pageIndex: reference.pageIndex,
+        x: reference.x, y: reference.y, snapshot: reference.snapshot })
     }
   };
 }
@@ -45,10 +53,15 @@ function createSupabasePilot(settings, request = fetch) {
     });
   }
 
-  async function signedInUser(req) {
+  function sessionToken(req) {
     const token = req.headers.cookie?.split(/;\s*/).find((part) => part.startsWith(cookieName + "="))
       ?.slice(cookieName.length + 1);
-    if (!jwt.test(token || "")) return null;
+    return jwt.test(token || "") ? token : null;
+  }
+
+  async function signedInUser(req) {
+    const token = sessionToken(req);
+    if (!token) return null;
     const result = await api("/auth/v1/user", { token });
     if ([401, 403].includes(result.status)) return null;
     if (!result.ok) throw new Error("Authentication unavailable");
@@ -85,6 +98,9 @@ function createSupabasePilot(settings, request = fetch) {
       return sendJson(res, status, { error: status === 401 ? "Sign in to open this classroom." : "You cannot access that classroom." });
     };
     if (req.method !== "GET" && !sameOrigin(req, false)) return deny();
+    if (endpoint === "/api/presentation") {
+      return classroomPresentation(req, res, url, { api, token: sessionToken(req), readJson, sendJson, deny });
+    }
     if (endpoint === "/api/session" && req.method === "POST") {
       if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return deny();
       let body;
@@ -146,7 +162,7 @@ function createSupabasePilot(settings, request = fetch) {
       }
       let body;
       try {
-        body = await readJson(req, 65536);
+        body = await readJson(req, 400000);
       } catch (error) {
         return sendJson(res, error.status || 400, { error: "Could not read the lesson note." });
       }

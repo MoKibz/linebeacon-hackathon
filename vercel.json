@@ -6,7 +6,7 @@
       "use": "@vercel/node",
       "config": { "includeFiles": ["public/demo-code.mjs", "public/lesson-intent.mjs"] }
     },
-    { "src": "public/**", "use": "@vercel/static" }
+    { "src": "package.json", "use": "@vercel/static-build", "config": { "distDir": "dist" } }
   ],
   "routes": [
     {
@@ -18,9 +18,9 @@
       "continue": true
     },
     { "src": "/(?:healthz|readyz)", "dest": "/api/health.js" },
-    { "src": "/api/(session|cues|guide|health)", "dest": "/api/$1.js" },
+    { "src": "/api/(session|cues|guide|health|presentation)", "dest": "/api/$1.js" },
     { "src": "/api/(.*)", "status": 404 },
-    { "src": "/", "dest": "/public/index.html" },
-    { "src": "/(.*)", "dest": "/public/$1" }
+    { "src": "/", "dest": "/index.html" },
+    { "handle": "filesystem" }
   ]
 }

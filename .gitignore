@@ -9,3 +9,4 @@ node_modules/
 /data/
 /public/beacon-local.json
 coverage/
+dist/

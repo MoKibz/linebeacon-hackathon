@@ -60,11 +60,13 @@ Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env and change BEACON_ACCESS_M
 
 To teach, create a separate confirmed Supabase user and assign their user ID to coding-demo in room_members with the lecturer role. Open the classroom with view=lecturer, choose a code line or table cell, write an explanation and select Publish note. Teachers can edit or delete published notes. Students see changes when the active lesson feed refreshes.
 
-The hosted classroom supports text notes and local lesson guides. File uploads, live presentations, microphone transcription and Gemini require additional hosting and usage controls.
+For hosted live slides, apply the [live classroom slides migration](supabase/migrations/20261212000000_live_classroom_slides.sql) in the same Supabase project. A lecturer can open a PDF, PowerPoint, or group of slide images in the teaching view, then select **Share slides live**. Signed-in members of the same classroom see the current slide and follow the lecturer’s Previous and Next buttons. Select **Stop sharing slides** to end the session.
+
+The browser opens decks up to 40 MB. LineBeacon shares rendered slide images and available PDF text. The original deck stays in the lecturer’s browser. The student view checks for changes about every two seconds while the tab is visible. Hosted microphone transcription and Gemini require additional services and usage controls.
 
 ## Publish the classroom preview to Vercel
 
-Vercel serves public/ as static assets and runs the classroom's Node.js endpoints in api/. For a project already connected to GitHub, set these in the Vercel project's Environment Variables. Select Production when main is the production branch. Select Preview as well if you want to test branch deployments.
+Vercel builds static classroom and slide-rendering assets with npm run build and runs the classroom's Node.js endpoints in api/. For a project already connected to GitHub, set these in the Vercel project's Environment Variables. Select Production when main is the production branch. Select Preview as well if you want to test branch deployments.
 
 | Setting | Value |
 | --- | --- |

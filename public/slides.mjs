@@ -50,7 +50,7 @@ export function slideScreenshot(canvas, point) {
   return result.toDataURL("image/jpeg", 0.76);
 }
 
-export function setupSlides({ roomId, selectCue, leaveCue, showMenu, cueAction, showToast, onSourceChange, sharePointer, readOnly }) {
+export function setupSlides({ roomId, selectCue, leaveCue, showMenu, cueAction, showToast, onSourceChange, onFrame, sharePointer, readOnly }) {
   const workspace = document.querySelector("#slide-workspace");
   const input = document.querySelector("#material-input");
   const uploadStatus = document.querySelector("#material-status");
@@ -96,6 +96,10 @@ export function setupSlides({ roomId, selectCue, leaveCue, showMenu, cueAction, 
       x: selection?.x,
       y: selection?.y
     };
+    if (onFrame) {
+      onFrame(scene);
+      return;
+    }
     const stored = JSON.stringify(scene);
     try {
       localStorage.setItem(highlightStorageKey(roomId), stored.length <= 2000000 ? stored : JSON.stringify({ ...scene, pdfText: null }));
@@ -122,6 +126,7 @@ export function setupSlides({ roomId, selectCue, leaveCue, showMenu, cueAction, 
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(temp, 0, 0);
     image = canvas.toDataURL("image/jpeg", 0.77);
+    if (onFrame && image.length > 1_500_000) image = canvas.toDataURL("image/jpeg", 0.6);
     const previousDeck = deck;
     deck = source;
     slideIndex = index;
