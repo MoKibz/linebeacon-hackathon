@@ -2,6 +2,7 @@ const { createHash } = require("node:crypto");
 const { sameOrigin } = require("./ai/access");
 const { guideRequest } = require("./ai/http");
 const { classroomPresentation, isSlideImage, uuid } = require("./classroom-presentation");
+const { classroomAudio } = require("./classroom-audio");
 
 const cookieName = "beacon_session";
 const jwt = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -100,6 +101,9 @@ function createSupabasePilot(settings, request = fetch) {
     if (req.method !== "GET" && !sameOrigin(req, false)) return deny();
     if (endpoint === "/api/presentation") {
       return classroomPresentation(req, res, url, { api, token: sessionToken(req), readJson, sendJson, deny });
+    }
+    if (endpoint === "/api/audio") {
+      return classroomAudio(req, res, url, { api, token: sessionToken(req), readJson, sendJson, deny });
     }
     if (endpoint === "/api/session" && req.method === "POST") {
       if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return deny();

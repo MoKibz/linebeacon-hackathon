@@ -62,7 +62,9 @@ To teach, create a separate confirmed Supabase user and assign their user ID to 
 
 For hosted live slides, apply the [live classroom slides migration](supabase/migrations/20261212000000_live_classroom_slides.sql) in the same Supabase project. A lecturer can open a PDF, PowerPoint, or group of slide images in the teaching view, then select **Share slides live**. Signed-in members of the same classroom see the current slide and follow the lecturer’s Previous and Next buttons. Select **Stop sharing slides** to end the session.
 
-The browser opens decks up to 40 MB. LineBeacon shares rendered slide images and available PDF text. The original deck stays in the lecturer’s browser. The student view checks for changes about every two seconds while the tab is visible. Hosted microphone transcription and Gemini require additional services and usage controls.
+The browser opens decks up to 40 MB. LineBeacon shares rendered slide images and available PDF text. The original deck stays in the lecturer’s browser. The student view checks for changes about every two seconds while the tab is visible.
+
+For live microphone audio, apply the [live classroom audio migration](supabase/migrations/20261212000001_live_classroom_audio.sql). In the teaching view, click **Share microphone** and allow microphone access. Students click **Listen live** in the same room. Audio is buffered briefly in Supabase so students can listen while following slides or notes. **Stop microphone** ends the stream. Automatic transcription still uses local Whisper.
 
 ## Publish the classroom preview to Vercel
 

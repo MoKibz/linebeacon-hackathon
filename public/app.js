@@ -2,6 +2,7 @@ import { highlightStorageKey, roomFromSearch } from "./lecture.mjs";
 import { setupLecturer } from "./lecturer.mjs";
 import { setupClassroomLecturer } from "./classroom-lecturer.mjs";
 import { setupClassroomSlideShare, watchClassroomSlides } from "./classroom-slides.mjs";
+import { setupClassroomAudio } from "./classroom-audio.mjs";
 import { setupSlides } from "./slides.mjs";
 import { setupDocuments } from "./documents.mjs";
 import { setupSharedMaterials } from "./shared-materials.mjs";
@@ -781,6 +782,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     if (isLecturer) showSourceMode("slides");
     loadCues(true);
     if (supabasePilot) {
+      setupClassroomAudio(roomId, Boolean(hostedLecturer));
       document.querySelector("#enable-voice").hidden = true;
       document.querySelector("#page-subtitle").textContent = hostedLecturer
         ? "Upload a deck, then share your current slide live."
