@@ -202,6 +202,11 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     contextChoice = null;
   }
 
+  function positionCueContext(x, y) {
+    cueContext.style.left = `${Math.max(4, Math.min(x, innerWidth - cueContext.offsetWidth - 4))}px`;
+    cueContext.style.top = `${Math.max(4, Math.min(y, innerHeight - cueContext.offsetHeight - 4))}px`;
+  }
+
   function openCueContext(target, x, y, choice = null) {
     contextTarget = target;
     contextChoice = choice || {
@@ -210,8 +215,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     };
     cueContextAction.textContent = contextChoice.action;
     cueContext.hidden = false;
-    cueContext.style.left = `${Math.max(4, Math.min(x, innerWidth - cueContext.offsetWidth - 4))}px`;
-    cueContext.style.top = `${Math.max(4, Math.min(y, innerHeight - cueContext.offsetHeight - 4))}px`;
+    positionCueContext(x, y);
     cueContextAction.focus();
   }
 
@@ -225,6 +229,11 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !cueContext.hidden) closeCueContext(true);
+  });
+  window.addEventListener("resize", () => {
+    if (cueContext.hidden || !contextTarget) return;
+    const { left, bottom } = contextTarget.getBoundingClientRect();
+    positionCueContext(left, bottom);
   });
   cueContext.addEventListener("focusout", (event) => {
     if (!cueContext.contains(event.relatedTarget)) closeCueContext();
