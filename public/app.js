@@ -1,5 +1,6 @@
 import { highlightStorageKey, roomFromSearch } from "./lecture.mjs";
 import { setupLecturer } from "./lecturer.mjs";
+import { setupClassroomLecturer } from "./classroom-lecturer.mjs";
 import { setupSlides } from "./slides.mjs";
 import { setupDocuments } from "./documents.mjs";
 import { setupSharedMaterials } from "./shared-materials.mjs";
@@ -40,12 +41,15 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   const documentMode = document.querySelector("#document-mode");
   const pdfMode = document.querySelector("#switch-pdf-view");
   let sourceMode = "slides";
-  const screenShareToken = isLecturer ? presenterToken(roomId) : null;
-  const presenterChannel = isLecturer ? openPresenterChannel(roomId, screenShareToken) : null;
+  const screenShareToken = isLecturer && !supabasePilot ? presenterToken(roomId) : null;
+  const presenterChannel = screenShareToken ? openPresenterChannel(roomId, screenShareToken) : null;
   let presenterMicOwner = null;
-  const lecturer = isLecturer ? setupLecturer(roomId, {
-    openReference, showToast, cursorCue: () => activeViewer().captureAtCursor(), onCueState: broadcastCueState
+  const hostedLecturer = isLecturer && supabasePilot ? setupClassroomLecturer(roomId, {
+    openReference, showToast, onSaved: () => loadCues(false)
   }) : null;
+  const lecturer = hostedLecturer || (isLecturer ? setupLecturer(roomId, {
+    openReference, showToast, cursorCue: () => activeViewer().captureAtCursor(), onCueState: broadcastCueState
+  }) : null);
   const viewerOptions = {
     roomId,
     selectCue: lecturer?.select,
@@ -411,6 +415,14 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     readButton.textContent = "Read aloud";
     readButton.addEventListener("click", () => readCue(cue));
     actions.append(goButton);
+    if (hostedLecturer && ["code", "table"].includes(cue.reference.kind)) {
+      const editButton = document.createElement("button");
+      editButton.className = "cue-action";
+      editButton.type = "button";
+      editButton.textContent = "Edit note";
+      editButton.addEventListener("click", () => hostedLecturer.editSaved(cue));
+      actions.append(editButton);
+    }
     if (studentGuide) {
       const explainButton = document.createElement("button");
       explainButton.className = "cue-action";
@@ -487,9 +499,20 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     try {
       const query = new URLSearchParams({ room: roomId, since: cueRevision });
       const response = await fetch(`/api/cues?${query}`, { cache: "no-store" });
+      if (supabasePilot && response.status === 401) {
+        window.location.reload();
+        return;
+      }
       if (!response.ok) throw new Error(`Could not load cues (${response.status}).`);
       const data = await response.json();
-      if (data.reset) {
+      if (data.reset && supabasePilot) {
+        const received = new Set(data.cues.map(({ id }) => id));
+        for (const id of cuesById.keys()) {
+          if (received.has(id)) continue;
+          cuesById.delete(id);
+          feed.querySelector(`[data-cue-id="${CSS.escape(id)}"]`)?.remove();
+        }
+      } else if (data.reset) {
         cuesById.clear();
         feed.replaceChildren();
       }
@@ -744,11 +767,26 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     document.querySelector("#page-subtitle").textContent = isLecturer
       ? "Open slides or a document, point at a detail, and say “Start cue”."
       : "Follow the teacher’s screen and read live notes.";
-    if (isLecturer) showSourceMode("slides");
+    if (hostedLecturer) showCodingExample();
+    else if (isLecturer) showSourceMode("slides");
     loadCues(true);
     if (supabasePilot) {
       document.querySelector("#enable-voice").hidden = true;
-      document.querySelector("#page-subtitle").textContent = "Open and read notes from your classroom.";
+      document.querySelector("#page-subtitle").textContent = hostedLecturer
+        ? "Choose a line or table cell, then write and publish a note for your students."
+        : "Open and read notes from your classroom.";
+      document.querySelector("#cue-empty").textContent = "Published notes will appear here.";
+      if (hostedLecturer) {
+        for (const id of ["back-to-slides", "lecturer-mic", "microphone-status", "capture-status", "open-presentation", "source-modes"]) {
+          document.querySelector("#" + id).hidden = true;
+        }
+      }
+      window.setInterval(() => {
+        if (!document.hidden) loadCues(false);
+      }, 10000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) loadCues(false);
+      });
     } else {
       sharedMaterials.refresh();
       window.setInterval(() => loadCues(false), 1000);

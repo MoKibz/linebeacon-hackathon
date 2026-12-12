@@ -33,11 +33,33 @@ export async function openClassroomSession(page) {
     const session = await response.json();
     if (session.mode !== "supabase") return true;
     if (session.canRead) {
-      if (page.searchParams.get("view") !== "student" || !page.searchParams.has("room")) {
-        window.location.replace("/?" + new URLSearchParams({ view: "student", room }));
+      const view = page.searchParams.get("view");
+      const preferredView = session.role === "lecturer" ? "lecturer" : "student";
+      const classroomUrl = (target) => "/?" + new URLSearchParams({ view: target, room });
+      if (view === "lecturer" && session.role !== "lecturer") {
+        panel.hidden = false;
+        form.hidden = true;
+        status.textContent = "This account has student access. Sign in with a lecturer account to teach.";
+        const studentLink = document.querySelector("#classroom-student-link");
+        studentLink.href = classroomUrl("student");
+        studentLink.hidden = false;
+        const button = document.querySelector("#classroom-sign-out-denied");
+        button.hidden = false;
+        button.addEventListener("click", signOut);
+        return false;
+      }
+      if (!["lecturer", "student"].includes(view) || !page.searchParams.has("room")) {
+        window.location.replace(classroomUrl(view === "student" ? "student" : preferredView));
         return false;
       }
       document.body.dataset.classroomMode = "supabase";
+      document.body.dataset.classroomRole = session.role;
+      if (session.role === "lecturer") {
+        const switchView = document.querySelector("#classroom-switch-view");
+        switchView.href = classroomUrl(view === "lecturer" ? "student" : "lecturer");
+        switchView.textContent = view === "lecturer" ? "Student view" : "Teaching view";
+        switchView.hidden = false;
+      }
       const button = document.querySelector("#classroom-sign-out");
       button.hidden = false;
       button.addEventListener("click", signOut);

@@ -75,3 +75,77 @@ test("Supabase student sign-in uses an HttpOnly cookie and returns only authoris
   const logout = await fetch(base + "/api/session", { method: "DELETE", headers });
   assert.match(logout.headers.get("set-cookie"), /Max-Age=0/);
 });
+
+test("a room lecturer can publish and update a cue that the student then reads", async (t) => {
+  const room = "coding-demo";
+  const cueId = "18fc0c7b-a3d4-4c80-a9d3-464757e2bcb0";
+  let stored;
+  const teacherToken = "synthetic.teacher.token";
+  const studentToken = "synthetic.student.token";
+  const server = createBeaconServer(readAIConfig(syntheticSettings), {
+    supabaseRequest: async (url, { headers, method = "GET", body }) => {
+      const role = headers.Authorization === "Bearer " + teacherToken ? "lecturer" : "student";
+      if (url.pathname === "/auth/v1/user") return Response.json({ id: role + "-fixture" });
+      if (url.pathname === "/rest/v1/room_members") {
+        return Response.json(url.searchParams.get("room_id") === "eq.coding-demo" ? [{ role }] : []);
+      }
+      assert.equal(url.pathname, "/rest/v1/cues");
+      if (method === "GET") {
+        assert.equal(url.searchParams.get("room_id"), "eq." + room);
+        return Response.json(stored ? [stored] : []);
+      }
+      assert.equal(role, "lecturer");
+      assert.equal(headers.Prefer, "return=representation");
+      if (method === "DELETE") {
+        assert.equal(url.searchParams.get("id"), "eq." + cueId);
+        assert.equal(url.searchParams.get("room_id"), "eq." + room);
+        const snapshot = stored;
+        stored = undefined;
+        return Response.json(snapshot ? [snapshot] : []);
+      }
+      if (method === "PATCH") {
+        assert.equal(url.searchParams.get("id"), "eq." + cueId);
+        assert.equal(url.searchParams.get("room_id"), "eq." + room);
+        const changes = JSON.parse(body);
+        assert.equal(Object.hasOwn(changes, "room_id"), false);
+        if (!stored) return Response.json([]);
+        Object.assign(stored, changes);
+      } else {
+        assert.equal(method, "POST");
+        stored = { ...JSON.parse(body), created_at: "2026-12-12T12:00:00Z" };
+      }
+      return Response.json([stored], { status: method === "POST" ? 201 : 200 });
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.shutdown());
+  const base = "http://127.0.0.1:" + server.address().port;
+  const headers = (token) => ({ "Content-Type": "application/json", Cookie: "beacon_session=" + token });
+  const teacher = await fetch(base + "/api/session?room=" + room, { headers: headers(teacherToken) }).then((r) => r.json());
+  assert.equal(teacher.role, "lecturer");
+  const reference = { targetId: "code-line-8", label: "Line 8", kind: "code", excerpt: "return results;" };
+  const publish = (token, text, targetRoom = room) => fetch(base + "/api/cues", {
+    method: "PUT", headers: headers(token),
+    body: JSON.stringify({ room: targetRoom, id: cueId, reference, text })
+  });
+  assert.equal((await publish(studentToken, "unauthorised")).status, 403);
+  assert.equal((await publish(teacherToken, "wrong classroom", "other-room")).status, 403);
+  const saved = await publish(teacherToken, "First explanation");
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).cue.id, cueId);
+  const studentFeed = (since = "") => fetch(base + "/api/cues?room=" + room + "&since=" + since,
+    { headers: headers(studentToken) }).then((r) => r.json());
+  const first = await studentFeed();
+  assert.equal(first.cues[0].text, "First explanation");
+  assert.equal((await studentFeed(first.revision)).reset, false);
+  assert.equal((await publish(teacherToken, "Revised explanation")).status, 200);
+  assert.deepEqual((await studentFeed(first.revision)).cues.map(({ id, text }) => ({ id, text })),
+    [{ id: cueId, text: "Revised explanation" }]);
+  const remove = (token) => fetch(base + "/api/cues", {
+    method: "DELETE", headers: headers(token), body: JSON.stringify({ room, id: cueId })
+  });
+  assert.equal((await remove(studentToken)).status, 403);
+  assert.deepEqual(await remove(teacherToken).then((r) => r.json()), { removed: true });
+  assert.deepEqual((await studentFeed()).cues, []);
+});

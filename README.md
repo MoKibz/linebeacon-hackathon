@@ -58,7 +58,9 @@ Apply the [classroom migration](supabase/migrations/20261211000000_create_classr
 
 Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env and change BEACON_ACCESS_MODE to supabase. Start with npm start and open http://127.0.0.1:3000/?view=student&room=coding-demo. Sign in with the test account to read the Supabase lesson notes. The pilot uses a browser session cookie for up to an hour. Sign in again when it expires.
 
-This mode is a read-only classroom preview with local lesson guides. Hosted Gemini, file uploads, live presentations and lecturer editing require their shared-storage and usage controls before they can be enabled here.
+To teach, create a separate confirmed Supabase user and assign their user ID to coding-demo in room_members with the lecturer role. Open the classroom with view=lecturer, choose a code line or table cell, write an explanation and select Publish note. Teachers can edit or delete published notes. Students see changes when the active lesson feed refreshes.
+
+The hosted classroom supports text notes and local lesson guides. File uploads, live presentations, microphone transcription and Gemini require additional hosting and usage controls.
 
 ## Publish the classroom preview to Vercel
 

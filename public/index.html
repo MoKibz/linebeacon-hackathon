@@ -30,6 +30,7 @@
               <button class="button button-dark" type="submit">Sign in</button>
             </form>
             <p id="classroom-sign-in-status" role="status"></p>
+            <a id="classroom-student-link" class="button button-dark" hidden>Open student view</a>
             <button id="classroom-sign-out-denied" class="button button-quiet" type="button" hidden>Sign out</button>
           </div>
         </section>
@@ -63,6 +64,7 @@
               <p class="room-subtitle" id="page-subtitle"></p>
             </div>
             <div class="room-actions">
+              <a id="classroom-switch-view" class="button button-quiet" hidden></a>
               <button id="classroom-sign-out" class="button button-quiet" type="button" hidden>Sign out</button>
               <button id="lecturer-mic" class="button button-quiet" type="button" aria-pressed="false" hidden>Enable mic</button>
               <a id="open-presentation" class="button button-dark" href="/present.html" target="_blank" rel="noopener" hidden>Open screen-share view ↗</a>
@@ -225,6 +227,8 @@
                     <textarea id="point-summary" rows="3" maxlength="4000"></textarea>
                   </div>
                   <div class="capture-actions">
+                    <button id="publish-classroom-note" class="button button-dark" type="button" hidden>Publish note</button>
+                    <button id="remove-classroom-note" class="button button-quiet" type="button" hidden>Delete published note</button>
                     <button id="clear-note" class="button button-quiet" type="button">Clear</button>
                     <button id="discard-note" class="button button-quiet" type="button">Don’t keep</button>
                   </div>
