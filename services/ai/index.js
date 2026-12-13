@@ -55,7 +55,7 @@ function createAIService(config, options = {}) {
 
   function externalPolicy(room, access) {
     return Boolean(config.enabled && config.externalAllowed && config.provider === provider.name &&
-      config.approvedRooms.has(room) && access?.external);
+      config.approvedRooms.has(room) && access?.external && (!config.supabase || config.supabase.geminiQuotaSecret));
   }
 
   function status(room, access) {
@@ -98,7 +98,8 @@ function createAIService(config, options = {}) {
         const estimate = provider.cost(model, { input: context.input, output: context.output, thinking: context.output });
         const reconcile = usage.reserve(estimate);
         try {
-          if (lesson.reserveProviderRequest) await lesson.reserveProviderRequest(signal);
+          if (config.supabase && !lesson.reserveProviderRequest) throw new AIError("reservation_unavailable");
+          if (lesson.reserveProviderRequest) await lesson.reserveProviderRequest(estimate, signal);
           signal.throwIfAborted();
         } catch (error) {
           reconcile(0);

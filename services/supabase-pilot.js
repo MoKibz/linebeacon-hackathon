@@ -43,7 +43,7 @@ function createSupabasePilot(settings, request = fetch) {
   const cookie = (token, age) => cookieName + "=" + token + "; Max-Age=" + age +
     "; Path=/; HttpOnly; SameSite=Lax" + (settings.secureCookie ? "; Secure" : "");
 
-  async function api(path, { token, body, method, prefer, signal } = {}) {
+  async function api(path, { token, body, method, prefer, signal, reservingGemini } = {}) {
     const timeout = AbortSignal.timeout(6000);
     return request(new URL(path, settings.origin), {
       method, redirect: "error", signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
@@ -51,6 +51,7 @@ function createSupabasePilot(settings, request = fetch) {
         apikey: settings.publishableKey,
         ...(token && { Authorization: "Bearer " + token }),
         ...(prefer && { Prefer: prefer }),
+        ...(reservingGemini && { "x-linebeacon-gemini-quota": settings.geminiQuotaSecret }),
         ...(body && { "Content-Type": "application/json" })
       },
       body: body && JSON.stringify(body)
@@ -150,7 +151,7 @@ function createSupabasePilot(settings, request = fetch) {
           select: "role,external_ai_allowed", room_id: "eq." + id, user_id: "eq." + user.id, limit: "1"
         }, user.token);
         if (!["student", "lecturer"].includes(membership?.role)) return null;
-        const checkExternal = endpoint === "/api/guide" && config.enabled && config.externalAllowed &&
+        const checkExternal = endpoint === "/api/guide" && settings.geminiQuotaSecret && config.enabled && config.externalAllowed &&
           config.provider === "gemini" && config.approvedRooms.has(id) && membership.external_ai_allowed === true;
         const [classroom] = checkExternal ? await select("rooms", {
           select: "external_ai_allowed", id: "eq." + id, limit: "1"
@@ -219,9 +220,11 @@ function createSupabasePilot(settings, request = fetch) {
       const revision = createHash("sha256").update(JSON.stringify(cues)).digest("hex");
       return {
         cues, revision, scene, materialRevision: scene?.revision, isCurrent: () => true,
-        async reserveProviderRequest(signal) {
-          const result = await rpc("reserve_classroom_gemini", id, signal);
-          if ([401, 403].includes(result.status)) throw new AIError("stale");
+        async reserveProviderRequest(estimate, signal) {
+          const result = await api("/rest/v1/rpc/reserve_classroom_gemini", {
+            token: principal.token, method: "POST", body: { p_room: id, p_estimated_nanos: estimate },
+            signal, reservingGemini: true
+          });
           if (!result.ok) throw new AIError("reservation_unavailable");
           if (await result.json() !== true) throw new AIError("usage_limit");
         }

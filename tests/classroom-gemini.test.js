@@ -3,6 +3,20 @@ const { once } = require("node:events");
 const { test } = require("node:test");
 const { createBeaconServer } = require("../server");
 const { readAIConfig } = require("../services/ai/config");
+const { createAIService } = require("../services/ai");
+
+const quotaSecret = "a".repeat(64);
+
+test("hosted Gemini stays off without a reservation secret", () => {
+  const config = readAIConfig({
+    BEACON_ACCESS_MODE: "supabase", SUPABASE_URL: "https://fixture.invalid", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
+    BEACON_GEMINI_API_KEY: "synthetic-placeholder", BEACON_AI_ENABLED: "true", BEACON_AI_EXTERNAL_ALLOWED: "true",
+    BEACON_AI_ALLOWED_ROOMS: "coding-demo"
+  });
+  const service = createAIService(config, { request: () => assert.fail("Gemini should stay disabled") });
+  assert.deepEqual(service.status("coding-demo", { external: true }), { state: "local", external: false, images: false });
+  service.close();
+});
 
 test("hosted Gemini requires membership, room approval, student opt-in, and an attempt reservation", async (t) => {
   const room = "pilot-room";
@@ -19,9 +33,10 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
   const server = createBeaconServer(readAIConfig({
     BEACON_ACCESS_MODE: "supabase", SUPABASE_URL: "https://fixture.invalid", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture",
     BEACON_GEMINI_API_KEY: "synthetic-placeholder", BEACON_AI_ENABLED: "true", BEACON_AI_EXTERNAL_ALLOWED: "true",
-    BEACON_AI_ALLOWED_ROOMS: room, BEACON_AI_MAX_RETRIES: "0"
+    BEACON_AI_ALLOWED_ROOMS: room, BEACON_AI_MAX_RETRIES: "0", BEACON_GEMINI_QUOTA_SECRET: quotaSecret
   }), {
     supabaseRequest: async (url, { method, body, headers }) => {
+      if (!url.pathname.endsWith("/reserve_classroom_gemini")) assert.equal(headers["x-linebeacon-gemini-quota"], undefined);
       switch (url.pathname) {
         case "/auth/v1/user": return Response.json({ id: "student-fixture" });
         case "/rest/v1/room_members": return Response.json(url.searchParams.get("room_id") === "eq." + room ?
@@ -31,15 +46,22 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
         default:
           assert.equal(headers.Authorization, "Bearer fixture.student.token");
           assert.equal(method, "POST");
-          assert.deepEqual(JSON.parse(body), { p_room: room });
-          if (url.pathname.endsWith("/read_classroom_guide_slide")) return Response.json(slide);
+          const params = JSON.parse(body);
+          assert.equal(params.p_room, room);
+          if (url.pathname.endsWith("/read_classroom_guide_slide")) {
+            assert.deepEqual(params, { p_room: room });
+            return Response.json(slide);
+          }
           assert.equal(url.pathname, "/rest/v1/rpc/reserve_classroom_gemini");
+          assert.equal(headers["x-linebeacon-gemini-quota"], quotaSecret);
+          assert.ok(Number.isInteger(params.p_estimated_nanos) && params.p_estimated_nanos > 0);
           reservations++;
           return quotaMigrationApplied ? Response.json(slotAvailable) : Response.json({ code: "PGRST202" }, { status: 404 });
       }
     },
-    request: async (url, { body }) => {
+    request: async (url, { body, headers }) => {
       assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\//);
+      assert.equal(headers["x-linebeacon-gemini-quota"], undefined);
       const prompt = JSON.parse(body);
       const [part] = prompt.contents[0].parts;
       assert.equal(prompt.contents[0].parts.length, 1);
@@ -67,6 +89,7 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
   assert.equal((await guide({ allowExternalAI: true }, false)).status, 401);
   assert.equal((await guide({ room: "outside", allowExternalAI: true })).status, 403);
   assert.equal((await guide({ allowExternalAI: "true" })).status, 400);
+  assert.equal((await guide({ allowExternalAI: true, p_estimated_nanos: 0 })).status, 400);
   assert.equal((await guide({})).route, "local");
   assert.equal((await guide({ question: "Open this slide", allowExternalAI: true })).route, "local");
   memberApproved = false;

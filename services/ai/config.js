@@ -27,7 +27,9 @@ function readAIConfig(env) {
     if (!url || url.protocol !== "https:" || url.href !== url.origin + "/") invalid("SUPABASE_URL");
     const publishableKey = env.SUPABASE_PUBLISHABLE_KEY?.trim();
     if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey || "")) invalid("SUPABASE_PUBLISHABLE_KEY");
-    supabase = { origin: url.origin, publishableKey, secureCookie: env.NODE_ENV === "production" };
+    const geminiQuotaSecret = env.BEACON_GEMINI_QUOTA_SECRET?.trim();
+    if (geminiQuotaSecret && !/^[0-9a-f]{64}$/.test(geminiQuotaSecret)) invalid("BEACON_GEMINI_QUOTA_SECRET");
+    supabase = { origin: url.origin, publishableKey, secureCookie: env.NODE_ENV === "production", geminiQuotaSecret };
   }
   const tenant = env.BEACON_TENANT_ID?.trim() || "local";
   if (!/^[a-z0-9_-]{1,80}$/i.test(tenant)) invalid("BEACON_TENANT_ID");

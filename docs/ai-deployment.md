@@ -43,20 +43,46 @@ Ask the institution’s data protection team to assess controller and processor 
 
 ## Enable Gemini on Vercel with Supabase
 
-1. Run the [hosted Gemini migration](../supabase/migrations/20261213000000_hosted_gemini.sql) in your existing Supabase project’s SQL Editor.
-2. Set `external_ai_allowed` to `true` in the `rooms` table for each approved room. In `room_members`, set `external_ai_allowed` to `true` for each approved account’s membership in that room. Both fields default to `false` and either one can revoke access.
-3. In the Vercel project’s **Settings → Environment Variables**, add these values to **Production**. Keep the credential in Vercel as a Secret. For users in the UK, EEA, or Switzerland, Google’s terms require a billing-enabled project when making the app available to them. [Create a Gemini API key](https://aistudio.google.com/apikey) · [Google’s terms](https://aistudio.google.com/docs/terms)
+1. Run the [hosted Gemini migration](../supabase/migrations/20261213000000_hosted_gemini.sql) and then the [quota hardening migration](../supabase/migrations/20261213000001_harden_hosted_gemini.sql) in your Supabase project’s SQL Editor. Apply each migration once.
+2. Generate a new reservation secret in your own PowerShell window. This is separate from your Google key. Keep the output private.
+
+   ```powershell
+   $quotaBytes = New-Object byte[] 32
+   $quotaRandom = [Security.Cryptography.RandomNumberGenerator]::Create()
+   $quotaRandom.GetBytes($quotaBytes)
+   $quotaRandom.Dispose()
+   $quotaSecret = [BitConverter]::ToString($quotaBytes).Replace('-', '').ToLowerInvariant()
+   $quotaHasher = [Security.Cryptography.SHA256]::Create()
+   $quotaHash = [BitConverter]::ToString($quotaHasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($quotaSecret))).Replace('-', '').ToLowerInvariant()
+   $quotaHasher.Dispose()
+   Write-Output "Vercel reservation secret: $quotaSecret"
+   Write-Output "Supabase SHA-256 fingerprint: $quotaHash"
+   ```
+
+   In Supabase SQL Editor, store only the SHA-256 fingerprint printed by the script.
+
+   ```sql
+   insert into linebeacon_private.gemini_billing_config (reservation_secret_sha256)
+   values ('replace-with-the-sha-256-fingerprint')
+   on conflict (singleton) do update
+   set reservation_secret_sha256 = excluded.reservation_secret_sha256;
+   ```
+
+3. Set `external_ai_allowed` to `true` in `rooms` for the approved room and in `room_members` for each approved account in that room. In Vercel **Settings → Environment Variables**, add these **Production** values. Use a separate Google project and a key restricted to the Gemini API. For users in the UK, EEA, or Switzerland, Google’s terms require a billing-enabled project. [Restrict a Gemini API key](https://aistudio.google.com/docs/api-key#method-a-restrict-the-key-to-the-gemini-api-only-ai-studio) · [Google’s terms](https://aistudio.google.com/docs/terms)
 
    | Variable | Value |
    | --- | --- |
    | `BEACON_GEMINI_API_KEY` | The key from Google AI Studio, saved as a Secret |
+   | `BEACON_GEMINI_QUOTA_SECRET` | The reservation secret from PowerShell, saved as a Secret |
    | `BEACON_AI_ENABLED` | `true` |
    | `BEACON_AI_EXTERNAL_ALLOWED` | `true` |
    | `BEACON_AI_ALLOWED_ROOMS` | Approved room IDs separated by commas, for example `coding-demo` |
 
 4. Redeploy on Vercel. Sign in with an approved student account and select **Use Gemini for explanations** in **Ask Beacon**. Ask about a published cue or a live slide with text. Search, navigation, and read-aloud still use the classroom’s local tools. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
 
-Hosted Gemini receives the question and bounded text excerpts from notes or the current slide. Uploaded files, slide images, and microphone audio do not enter the Gemini request. An authorised provider request reserves one attempt in Supabase before dispatch, including retries. Supabase limits the deployment to 500 attempts per rolling 24 hours, with additional per-minute limits of 10 per member, 60 per room, and 120 across the project. The count is shared across Vercel instances. The existing dollar estimates and cache apply per instance. Gemini falls back to the existing lesson tools when it is unavailable.
+Hosted Gemini receives the question and bounded text excerpts from notes or the current slide. Before each call or retry, Supabase verifies the server reservation secret and the user’s membership, then reserves the estimated cost with a minimum of $0.005 per attempt. The shared ledger blocks new reservations above $1 per rolling 24 hours or $5 per UTC calendar month. Each approved account can reserve up to 30 attempts per rolling 24 hours. The existing per-minute limits also apply across Vercel instances. Reservations stay charged to the app’s ledger when a request times out or fails. The ledger covers LineBeacon requests and uses estimates. For control over charges made directly with the Google key, set a project spend cap in Google AI Studio and leave prepaid auto-reload off if you want to control top-ups manually. Google’s billing cutoffs can be delayed. [Gemini API billing controls](https://aistudio.google.com/docs/billing#spend-caps)
+
+Gemini stays off when its enable flag or reservation secret is missing. To pause it immediately while a deployment is still live, remove the reservation fingerprint from `linebeacon_private.gemini_billing_config` or set the room’s `external_ai_allowed` flag to `false`. If the Google key is exposed, revoke it in Google AI Studio.
 
 ## Runtime controls and monitoring
 
