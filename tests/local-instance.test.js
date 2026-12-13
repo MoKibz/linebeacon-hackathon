@@ -17,3 +17,14 @@ test("an earlier local link keeps the room and view when Beacon moves", async ()
   assert.equal(resolveLocalRedirect("https://beacon.example:7008/", config), null);
   assert.equal(resolveLocalRedirect("http://localhost:7008/", { ...config, origin: "https://beacon.example" }), null);
 });
+
+test("homepage visits leave classroom invitations and direct sign-in entry points intact", async () => {
+  const { isHomepage } = await import("../public/local-instance.mjs");
+  const page = (route) => new URL(route, "https://linebeacon.example");
+  assert.equal(isHomepage(page("/")), true);
+  assert.equal(isHomepage(page("/?utm_source=bookmark")), true);
+  assert.equal(isHomepage(page("/?entry=classroom")), false);
+  assert.equal(isHomepage(page("/?entry=signin")), false);
+  assert.equal(isHomepage(page("/?room=lab-101")), false);
+  assert.equal(isHomepage(page("/?view=student&room=lab-101")), false);
+});

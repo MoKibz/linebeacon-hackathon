@@ -14,6 +14,11 @@ export function resolveLocalRedirect(href, config) {
   return active.href;
 }
 
+export function isHomepage(page) {
+  const params = page.searchParams;
+  return !params.has("room") && !params.has("view") && !["classroom", "signin"].includes(params.get("entry"));
+}
+
 if (typeof window !== "undefined") {
   const page = new URL(window.location.href);
   let redirect;
@@ -29,6 +34,10 @@ if (typeof window !== "undefined") {
     window.location.replace(redirect);
   } else if (page.pathname === "/present.html") {
     await import("./present.mjs");
+  } else if (isHomepage(page)) {
+    document.querySelector(".room-indicator").hidden = true;
+    document.querySelector("#homepage-preview-slot").replaceWith(document.querySelector(".onboarding-preview"));
+    document.querySelector("#homepage").hidden = false;
   } else {
     const { openClassroomSession } = await import("./classroom-session.mjs");
     if (await openClassroomSession(page)) await import("./app.js");

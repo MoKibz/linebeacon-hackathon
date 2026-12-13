@@ -845,7 +845,48 @@ body.presentation-audience { min-width: 0; }
 .onboarding-preview-note h3 { margin: 0 0 5px; font-size: 1rem; }
 .onboarding-preview-note > p:last-child { margin-bottom: 0; }
 
+.homepage { width: min(100%, 77rem); margin-inline: auto; }
+.homepage-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .97fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 88px);
+  padding-block: clamp(40px, 10vh, 118px) clamp(28px, 7vh, 68px);
+}
+.homepage-copy h1 {
+  max-width: 11ch;
+  margin: 0 0 18px;
+  font-size: clamp(3rem, 6.3vw, 6.25rem);
+  line-height: .98;
+  letter-spacing: -.06em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.homepage-copy > p {
+  max-width: 38ch;
+  margin: 0 0 24px;
+  color: #53645a;
+  font-size: clamp(1rem, 1.55vw, 1.24rem);
+  line-height: 1.55;
+}
+.homepage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.homepage-actions .button { min-height: 44px; padding-inline: 18px; text-decoration: none; }
+.homepage-actions .button-dark span { margin-left: 8px; }
+.homepage-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 3vw, 48px);
+  padding: 24px 0 36px;
+  border-top: 1px solid #d4dfd6;
+}
+.homepage-features h2 { margin-bottom: 6px; font-size: 1.1rem; }
+.homepage-features p { max-width: 37ch; margin: 0; color: #53645a; font-size: .9375rem; line-height: 1.5; }
+
 @media (max-width: 51rem) {
+  .homepage { width: min(100%, 36rem); }
+  .homepage-hero { grid-template-columns: minmax(0, 1fr); padding-top: 34px; }
+  .homepage-copy h1 { font-size: clamp(2.75rem, 10vw, 4.5rem); }
+  .homepage-features { grid-template-columns: minmax(0, 1fr); }
   .classroom-onboarding { grid-template-columns: minmax(0, 1fr); width: min(100%, 34rem); }
   .onboarding-copy h1 { font-size: clamp(2.25rem, 8vw, 3.75rem); }
 }

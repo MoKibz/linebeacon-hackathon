@@ -94,7 +94,7 @@ export function offerClassroomOnboarding(page, room) {
   document.querySelector("#onboarding-skip").addEventListener("click", () => finish(null));
   document.querySelector("#onboarding-continue").addEventListener("click", () => finish(currentGuide));
 
-  if (completed) showSignIn(false, null);
+  if (completed || page.searchParams.get("entry") === "signin") showSignIn(false, null);
   else showWalkthrough(false);
   return () => chosenView;
 }
