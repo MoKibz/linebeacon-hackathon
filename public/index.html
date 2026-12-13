@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
-    <a class="skip-link" href="#main">Skip to lesson</a>
+    <a class="skip-link" href="#main">Skip to main content</a>
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="/" aria-label="LineBeacon home">
@@ -19,9 +19,56 @@
       </header>
 
       <main id="main">
+        <section id="classroom-onboarding" class="classroom-onboarding" hidden>
+          <div class="onboarding-copy">
+            <div id="onboarding-intro">
+              <h1 id="onboarding-heading" tabindex="-1">Stay with the lesson.</h1>
+              <p class="onboarding-lead">Follow live slides and keep the explanations tied to the exact point they’re about.</p>
+              <h2 class="onboarding-choice-label">How will you use LineBeacon?</h2>
+              <div class="onboarding-choices">
+                <button class="onboarding-choice" type="button" data-onboarding-role="student">
+                  <span><strong>I’m a student</strong><span class="onboarding-choice-detail">Follow the lesson and revisit cue notes.</span></span>
+                  <span class="onboarding-choice-arrow" aria-hidden="true">→</span>
+                </button>
+                <button class="onboarding-choice" type="button" data-onboarding-role="lecturer">
+                  <span><strong>I’m teaching</strong><span class="onboarding-choice-detail">Share slides and record explanations.</span></span>
+                  <span class="onboarding-choice-arrow" aria-hidden="true">→</span>
+                </button>
+              </div>
+              <button id="onboarding-skip" class="button button-quiet onboarding-skip" type="button">Skip to sign in</button>
+            </div>
+            <div id="onboarding-guide" hidden>
+              <h1 id="onboarding-guide-heading" tabindex="-1"></h1>
+              <ol id="onboarding-guide-steps" class="onboarding-steps"></ol>
+              <div class="onboarding-actions">
+                <button id="onboarding-continue" class="button button-dark" type="button">Continue to sign in</button>
+                <button id="onboarding-back" class="button button-quiet" type="button">Back</button>
+              </div>
+            </div>
+          </div>
+          <figure class="onboarding-preview">
+            <figcaption>Example classroom</figcaption>
+            <div class="onboarding-preview-board">
+              <div class="onboarding-preview-slide">
+                <p>Slide 3</p>
+                <h2>Binary search</h2>
+                <p>Find 18 in a sorted list.</p>
+                <div class="onboarding-preview-values" aria-label="Sorted list with 14 highlighted">
+                  <span>2</span><span>5</span><span>9</span><strong>14</strong><span>18</span><span>24</span>
+                </div>
+              </div>
+              <div class="onboarding-preview-note">
+                <p>Cue on slide 3</p>
+                <h3>Why move the left bound?</h3>
+                <p>14 is smaller than 18, so search the right half next.</p>
+              </div>
+            </div>
+          </figure>
+        </section>
         <section id="classroom-sign-in" class="welcome-panel" aria-labelledby="classroom-sign-in-heading" hidden>
           <div class="welcome-copy">
-            <h1 id="classroom-sign-in-heading">Sign in to LineBeacon</h1>
+            <h1 id="classroom-sign-in-heading" tabindex="-1">Sign in to LineBeacon</h1>
+            <p id="classroom-sign-in-context" class="welcome-description" hidden>Use the account assigned to your classroom.</p>
             <form id="classroom-sign-in-form" class="classroom-sign-in-form" method="post" action="/api/session">
               <label for="classroom-email">Email</label>
               <input id="classroom-email" type="email" autocomplete="username" required>
@@ -30,6 +77,7 @@
               <button class="button button-dark" type="submit">Sign in</button>
             </form>
             <p id="classroom-sign-in-status" role="status"></p>
+            <button id="classroom-view-walkthrough" class="button button-quiet" type="button" hidden>View walkthrough</button>
             <a id="classroom-student-link" class="button button-dark" hidden>Open student view</a>
             <button id="classroom-sign-out-denied" class="button button-quiet" type="button" hidden>Sign out</button>
           </div>

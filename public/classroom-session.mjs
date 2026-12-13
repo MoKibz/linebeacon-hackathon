@@ -1,3 +1,5 @@
+import { offerClassroomOnboarding } from "./classroom-onboarding.mjs";
+
 export async function openClassroomSession(page) {
   const room = page.searchParams.get("room") || "coding-demo";
   const endpoint = "/api/session?" + new URLSearchParams({ room });
@@ -5,6 +7,7 @@ export async function openClassroomSession(page) {
   const status = document.querySelector("#classroom-sign-in-status");
   const form = document.querySelector("#classroom-sign-in-form");
   const password = document.querySelector("#classroom-password");
+  const classroomUrl = (target) => "/?" + new URLSearchParams({ view: target, room });
 
   async function signOut() {
     try {
@@ -35,7 +38,6 @@ export async function openClassroomSession(page) {
     if (session.canRead) {
       const view = page.searchParams.get("view");
       const preferredView = session.role === "lecturer" ? "lecturer" : "student";
-      const classroomUrl = (target) => "/?" + new URLSearchParams({ view: target, room });
       if (view === "lecturer" && session.role !== "lecturer") {
         panel.hidden = false;
         form.hidden = true;
@@ -65,8 +67,8 @@ export async function openClassroomSession(page) {
       button.addEventListener("click", signOut);
       return true;
     }
-    panel.hidden = false;
     if (session.signedIn) {
+      panel.hidden = false;
       form.hidden = true;
       status.textContent = "This account is not assigned to this classroom.";
       const button = document.querySelector("#classroom-sign-out-denied");
@@ -81,6 +83,7 @@ export async function openClassroomSession(page) {
     return false;
   }
 
+  const getChosenView = offerClassroomOnboarding(page, room);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = form.querySelector("button");
@@ -92,7 +95,9 @@ export async function openClassroomSession(page) {
         body: JSON.stringify({ email: document.querySelector("#classroom-email").value, password: password.value })
       });
       if (response.ok) {
-        window.location.reload();
+        const view = getChosenView();
+        if (view) window.location.replace(classroomUrl(view));
+        else window.location.reload();
         return;
       }
       status.textContent = response.status === 401 ? "Check your email, password and account confirmation." :
