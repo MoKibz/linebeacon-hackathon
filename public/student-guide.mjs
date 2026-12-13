@@ -140,7 +140,11 @@ export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getC
           signal: current.controller.signal
         });
         if (response.ok) data = await response.json();
-        else if ([400, 413].includes(response.status)) {
+        else if (response.status === 401) {
+          data = { route: "unavailable", message: "Your classroom session ended. Sign in again to use Ask Beacon." };
+        } else if (response.status === 403) {
+          data = { route: "unavailable", message: "This request was denied. Reopen your classroom from the main LineBeacon site and try again." };
+        } else if ([400, 413].includes(response.status)) {
           data = { route: "local", message: "Check the question length or choose a reference from this lesson." };
         }
       } catch {

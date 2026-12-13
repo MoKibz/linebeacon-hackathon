@@ -111,7 +111,7 @@ class Circuit {
         this.until = this.failures = 0;
       } else if (!["cancelled", "shutdown", "budget", "usage_limit", "stale"].includes(failure.code)) {
         this.failures++;
-        const permanent = ["credentials", "permission", "model"].includes(failure.code);
+        const permanent = ["credentials", "permission", "model", "billing"].includes(failure.code);
         if (probe || permanent || failure.retryMs || this.failures >= 3) {
           this.until = this.now() + Math.max(permanent ? 300000 : 30000, failure.retryMs || 0);
           this.generation++;

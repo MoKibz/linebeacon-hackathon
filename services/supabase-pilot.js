@@ -225,6 +225,8 @@ function createSupabasePilot(settings, request = fetch) {
             token: principal.token, method: "POST", body: { p_room: id, p_estimated_nanos: estimate },
             signal, reservingGemini: true
           });
+          if (result.status === 404) throw new AIError("reservation_missing");
+          if ([401, 403].includes(result.status)) throw new AIError("reservation_denied");
           if (!result.ok) throw new AIError("reservation_unavailable");
           if (await result.json() !== true) throw new AIError("usage_limit");
         }

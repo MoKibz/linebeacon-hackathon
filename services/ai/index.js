@@ -6,6 +6,22 @@ const { createGemini } = require("./providers/gemini");
 const { AIError } = require("./errors");
 
 const unavailable = "AI explanations are temporarily unavailable. You can still search, open, and read lesson notes.";
+const unavailableMessages = {
+  stale: "The shared lesson changed. Ask Beacon again about the current page.",
+  usage_limit: "Gemini’s request limit has been reached. You can still use lesson notes.",
+  budget: "Gemini’s request limit has been reached. You can still use lesson notes.",
+  reservation_missing: "The Gemini spending check is missing. Ask the classroom administrator to apply the hosted Gemini and quota hardening migrations in Supabase.",
+  reservation_denied: "Supabase rejected the Gemini spending check. Ask the classroom administrator to verify the reservation secret fingerprint and classroom AI permissions.",
+  reservation_unavailable: "The Supabase spending check is temporarily unavailable. You can still use lesson notes.",
+  unconfigured: "The Gemini API key is missing from this deployment. Ask the classroom administrator to check the Production secret and redeploy.",
+  credentials: "Google rejected the Gemini API key. Ask the classroom administrator to check the Production secret and redeploy.",
+  permission: "Google denied access to Gemini. Ask the classroom administrator to check the API key restrictions and project access.",
+  billing: "Google requires payment for this Gemini project. Ask the classroom administrator to check its AI Studio billing balance.",
+  model: "The selected Gemini model is unavailable to this Google project. Ask the classroom administrator to check the configured model.",
+  quota: "The Google project reached its Gemini API quota. You can still use lesson notes.",
+  rate: "The Google project reached its Gemini rate limit. Try again shortly.",
+  timeout: "Gemini took too long to answer. Try again or open a lesson note."
+};
 const insufficient = "Beacon couldn’t find enough in the shared lesson to answer that question.";
 const cancelled = new AIError("cancelled");
 const sharedQuestion = /^explain (?:why )?line \d{1,4}(?: (?:is incorrect|is correct|works|fails))?[.!?]?$/i;
@@ -251,8 +267,7 @@ function createAIService(config, options = {}) {
       event.outcome = error.code || "unavailable";
       if (event.route === "local") event.route = "unavailable";
       if (event.outcome === "cancelled") throw error;
-      const message = event.outcome === "stale" ? "The shared lesson changed. Ask Beacon again about the current page." :
-        ["usage_limit", "budget"].includes(event.outcome) ? "Gemini’s request limit has been reached. You can still use lesson notes." : unavailable;
+      const message = Object.hasOwn(unavailableMessages, event.outcome) ? unavailableMessages[event.outcome] : unavailable;
       return { route: "unavailable", message };
     } finally {
       if (!spentByOperation) usage.record({ ...event, durationMs: now() - start });

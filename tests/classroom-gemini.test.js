@@ -28,6 +28,7 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
   let roomApproved = true;
   let slotAvailable = true;
   let quotaMigrationApplied = true;
+  let reservationAllowed = true;
   let reservations = 0;
   let received = 0;
   const server = createBeaconServer(readAIConfig({
@@ -56,6 +57,7 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
           assert.equal(headers["x-linebeacon-gemini-quota"], quotaSecret);
           assert.ok(Number.isInteger(params.p_estimated_nanos) && params.p_estimated_nanos > 0);
           reservations++;
+          if (!reservationAllowed) return Response.json({ message: "Synthetic backend detail" }, { status: 403 });
           return quotaMigrationApplied ? Response.json(slotAvailable) : Response.json({ code: "PGRST202" }, { status: 404 });
       }
     },
@@ -107,15 +109,20 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
   assert.match((await guide({ allowExternalAI: true })).message, /request limit/);
   slotAvailable = true;
   quotaMigrationApplied = false;
-  assert.equal((await guide({ allowExternalAI: true })).route, "unavailable");
+  assert.match((await guide({ allowExternalAI: true })).message, /migrations in Supabase/);
   quotaMigrationApplied = true;
+  reservationAllowed = false;
+  const denied = await guide({ allowExternalAI: true });
+  assert.match(denied.message, /reservation secret fingerprint/);
+  assert.doesNotMatch(denied.message, /Synthetic backend detail/);
+  reservationAllowed = true;
   assert.equal(received, 0);
 
   const answer = await guide({ allowExternalAI: true });
   assert.equal(answer.route, "ai");
   assert.deepEqual(answer.steps[0].target, current);
   assert.equal((await guide({ allowExternalAI: true })).route, "ai");
-  assert.equal(reservations, 3);
+  assert.equal(reservations, 4);
   assert.equal(received, 1);
 
   const notes = await guide({ question: "Explain how the median reduces outliers", allowExternalAI: true,

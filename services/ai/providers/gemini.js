@@ -56,6 +56,7 @@ async function providerError(response, now) {
   if (status === 401 || details.some((detail) => detail?.reason === "API_KEY_INVALID")) {
     return new AIError("credentials");
   }
+  if (status === 402) return new AIError("billing");
   if (status === 403) return new AIError("permission");
   if (status === 404) return new AIError("model");
   const retryMs = retryDelay(response, details, now);
