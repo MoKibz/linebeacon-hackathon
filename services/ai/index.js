@@ -97,6 +97,13 @@ function createAIService(config, options = {}) {
         }
         const estimate = provider.cost(model, { input: context.input, output: context.output, thinking: context.output });
         const reconcile = usage.reserve(estimate);
+        try {
+          if (lesson.reserveProviderRequest) await lesson.reserveProviderRequest(signal);
+          signal.throwIfAborted();
+        } catch (error) {
+          reconcile(0);
+          throw error;
+        }
         event.model = model;
         event.providerRequests = (event.providerRequests || 0) + 1;
         if (attempt) event.retries = attempt;
@@ -243,8 +250,9 @@ function createAIService(config, options = {}) {
       event.outcome = error.code || "unavailable";
       if (event.route === "local") event.route = "unavailable";
       if (event.outcome === "cancelled") throw error;
-      return { route: "unavailable", message: event.outcome === "stale" ?
-        "The shared lesson changed. Ask Beacon again about the current page." : unavailable };
+      const message = event.outcome === "stale" ? "The shared lesson changed. Ask Beacon again about the current page." :
+        ["usage_limit", "budget"].includes(event.outcome) ? "Gemini’s request limit has been reached. You can still use lesson notes." : unavailable;
+      return { route: "unavailable", message };
     } finally {
       if (!spentByOperation) usage.record({ ...event, durationMs: now() - start });
     }

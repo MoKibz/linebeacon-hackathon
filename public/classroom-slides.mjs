@@ -124,11 +124,15 @@ export function watchClassroomSlides(room) {
   function show(slide) {
     panel.hidden = picture.hidden = !slide;
     if (!slide) {
+      delete picture.dataset.sourceId;
+      delete picture.dataset.pageIndex;
       image.removeAttribute("src");
       image.alt = "";
       text.textContent = "";
       return;
     }
+    picture.dataset.sourceId = slide.sourceId;
+    picture.dataset.pageIndex = String(slide.pageIndex);
     image.alt = slide.label;
     image.src = slide.image;
     caption.textContent = slide.label + " of " + slide.pageCount;

@@ -26,6 +26,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   const cueEmpty = document.querySelector("#cue-empty");
   const roomNotes = document.querySelector("#student-notes");
   const liveFrame = document.querySelector("#student-screen-frame");
+  const classroomSlide = document.querySelector("#classroom-live-slide");
   const selectionStatus = document.querySelector("#selection-status");
   const toast = document.querySelector("#toast");
   const beaconRequest = document.querySelector("#beacon-request");
@@ -74,7 +75,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   let currentCueId = null;
   const studentGuide = view === "student" ? setupStudentGuide({
     roomId, goToCue: guideTarget, pointToTarget, getCue: (id) => cuesById.get(id), getContext: guideContext,
-    onLocal: applyLocalResult
+    onLocal: applyLocalResult, requireConsent: supabasePilot
   }) : null;
   const cueContext = document.querySelector("#cue-context");
   const cueContextAction = document.querySelector("#cue-context-action");
@@ -584,6 +585,11 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     if (target?.targetId && /^code-line-\d{1,2}$/.test(target.targetId)) {
       return openReference({ reference: target }, false);
     }
+    if (supabasePilot && target?.sourceId && !classroomSlide.hidden && classroomSlide.dataset.sourceId === target.sourceId &&
+        classroomSlide.dataset.pageIndex === String(target.pageIndex)) {
+      classroomSlide.scrollIntoView({ block: "nearest" });
+      return true;
+    }
     const stage = liveFrame.contentDocument?.querySelector(".presentation-stage");
     const matches = target?.sourceId && stage && stage.dataset.sourceId === target.sourceId &&
       stage.dataset.pageIndex === String(target.pageIndex);
@@ -637,11 +643,16 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   }
 
   function guideContext() {
+    const cueId = cuesById.has(currentCueId) ? currentCueId : null;
+    if (supabasePilot && !classroomSlide.hidden && classroomSlide.dataset.sourceId) {
+      const { sourceId, pageIndex } = classroomSlide.dataset;
+      return { currentCueId: cueId, active: { sourceId, pageIndex: Number(pageIndex) }, includePresentation: true };
+    }
     const source = !material.hidden && currentSource();
     const active = source && Array.from(cuesById.values()).some(({ reference }) =>
       reference.sourceId === source.id && reference.pageIndex === source.pageIndex)
       ? { sourceId: source.id, pageIndex: source.pageIndex } : null;
-    return { currentCueId: cuesById.has(currentCueId) ? currentCueId : null, active };
+    return { currentCueId: cueId, active };
   }
 
   function traceStep(label, value) {

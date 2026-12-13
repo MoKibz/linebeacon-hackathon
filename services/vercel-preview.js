@@ -14,7 +14,20 @@ function startClassroom() {
   try {
     const { createBeaconServer } = require("../server");
     const { readAIConfig } = require("./ai/config");
-    const config = readAIConfig({ ...process.env, NODE_ENV: "production", BEACON_AI_ENABLED: "false" });
+    const env = { ...process.env, NODE_ENV: "production",
+      BEACON_AI_ENABLED: process.env.BEACON_AI_ENABLED?.trim() || "false", BEACON_AI_ALLOW_IMAGES: "false" };
+    let config;
+    try {
+      config = readAIConfig(env);
+    } catch (error) {
+      const setting = error.message.match(/^Invalid AI configuration: (BEACON_(?:AI|GEMINI)_[A-Z0-9_]+)$/)?.[1];
+      if (!setting) throw error;
+      console.error("LineBeacon Gemini disabled because of an invalid setting (" + setting + ").");
+      for (const name of Object.keys(env)) {
+        if (/^BEACON_(?:AI|GEMINI)_/.test(name)) delete env[name];
+      }
+      config = readAIConfig({ ...env, BEACON_AI_ENABLED: "false" });
+    }
     return { application: createBeaconServer(config) };
   } catch (error) {
     const setting = error instanceof Error && error.message.match(/^Invalid AI configuration: ([A-Z0-9_]+)$/)?.[1];

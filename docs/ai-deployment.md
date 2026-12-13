@@ -24,7 +24,7 @@ Confirm the billing project’s model availability and limits in AI Studio. BEAC
 
 ## Access and university policy
 
-For production, use an authenticated classroom gateway on the same public origin as the app. The gateway authenticates university users, verifies membership and lecturer roles against institutional records, removes inbound X-Beacon headers and adds the trusted headers below. Restrict the private upstream to the gateway and authorised operators. Use HTTPS and store the randomly generated shared secret in both services’ secret stores. Exclude authorisation headers, raw request bodies and query strings with student data from proxy logs.
+The Vercel deployment uses Supabase Auth and room membership. On a self-hosted installation with enterprise identity, use an authenticated classroom gateway on the same public origin as the app. The gateway authenticates university users, verifies membership and lecturer roles against institutional records, removes inbound X-Beacon headers and adds the trusted headers below. Restrict the private upstream to the gateway and authorised operators. Use HTTPS and store the randomly generated shared secret in both services’ secret stores. Exclude authorisation headers, raw request bodies and query strings with student data from proxy logs.
 
 | Gateway header | Verified value |
 | --- | --- |
@@ -40,6 +40,23 @@ Set BEACON_ACCESS_MODE to gateway and use a unique BEACON_TENANT_ID per universi
 Google’s Gemini API terms require paid services when making an API client available to users in the UK, EEA or Switzerland and restrict clients directed at or likely to be accessed by under-18s. The terms describe product improvement and possible review under unpaid services, regional exceptions, and limited prompt and response logging for paid-service abuse prevention and legal obligations. Confirm the applicable terms, processor safeguards and retention before use with university data. [Gemini API terms](https://aistudio.google.com/docs/terms)
 
 Ask the institution’s data protection team to assess controller and processor roles, lawful basis, data flows, international transfers and whether a DPIA is required. Agree processor terms, retention, data rights, approved audiences and a response plan for data incidents. [ICO AI governance and DPIAs](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/artificial-intelligence/guidance-on-ai-and-data-protection/what-are-the-accountability-and-governance-implications-of-ai)
+
+## Enable Gemini on Vercel with Supabase
+
+1. Run the [hosted Gemini migration](../supabase/migrations/20261213000000_hosted_gemini.sql) in your existing Supabase project’s SQL Editor.
+2. Set `external_ai_allowed` to `true` in the `rooms` table for each approved room. In `room_members`, set `external_ai_allowed` to `true` for each approved account’s membership in that room. Both fields default to `false` and either one can revoke access.
+3. In the Vercel project’s **Settings → Environment Variables**, add these values to **Production**. Keep the credential in Vercel as a Secret. For users in the UK, EEA, or Switzerland, Google’s terms require a billing-enabled project when making the app available to them. [Create a Gemini API key](https://aistudio.google.com/apikey) · [Google’s terms](https://aistudio.google.com/docs/terms)
+
+   | Variable | Value |
+   | --- | --- |
+   | `BEACON_GEMINI_API_KEY` | The key from Google AI Studio, saved as a Secret |
+   | `BEACON_AI_ENABLED` | `true` |
+   | `BEACON_AI_EXTERNAL_ALLOWED` | `true` |
+   | `BEACON_AI_ALLOWED_ROOMS` | Approved room IDs separated by commas, for example `coding-demo` |
+
+4. Redeploy on Vercel. Sign in with an approved student account and select **Use Gemini for explanations** in **Ask Beacon**. Ask about a published cue or a live slide with text. Search, navigation, and read-aloud still use the classroom’s local tools. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
+
+Hosted Gemini receives the question and bounded text excerpts from notes or the current slide. Uploaded files, slide images, and microphone audio do not enter the Gemini request. An authorised provider request reserves one attempt in Supabase before dispatch, including retries. Supabase limits the deployment to 500 attempts per rolling 24 hours, with additional per-minute limits of 10 per member, 60 per room, and 120 across the project. The count is shared across Vercel instances. The existing dollar estimates and cache apply per instance. Gemini falls back to the existing lesson tools when it is unavailable.
 
 ## Runtime controls and monitoring
 

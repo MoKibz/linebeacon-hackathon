@@ -107,6 +107,15 @@ async function selectContext({ question, intent, cues, scene, active, currentCue
     }
   }
 
+  if (!live.length && intent.line === null && scene?.kind === "slide" && page && typeof scene.text === "string") {
+    const passages = scene.text.match(/.{1,330}(?:\s|$)/gs) || [];
+    const best = passages.map((passage) => ({ passage, score: textScore(query, passage + " " + scene.label) }))
+      .sort((left, right) => right.score - left.score)[0];
+    if (best && (best.score > 0 || /\b(this|current|live|shared)\s+(page|slide)\b/i.test(question))) {
+      live = [{ cueId: "@slide-text", passage: best.passage, title: scene.label, target: page }];
+    }
+  }
+
   const imageSource = scene?.kind === "slide" && page && intent.category === "visual" &&
     !cueEvidence.length && !live.length;
   let image;

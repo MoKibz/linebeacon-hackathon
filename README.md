@@ -78,4 +78,4 @@ Vercel builds static classroom and slide-rendering assets with npm run build and
 | SUPABASE_URL | The Supabase project URL |
 | SUPABASE_PUBLISHABLE_KEY | The Supabase publishable key |
 
-A GitHub-connected project deploys from its configured branch. For a CLI-only preview, use npx.cmd vercel link and npx.cmd vercel deploy. Open the Vercel HTTPS URL and sign in as your test student. The local .env is excluded from the upload by .vercelignore. The hosted entry point serves the Supabase classroom preview and keeps Gemini disabled while the shared usage controls are being implemented.
+A GitHub-connected project deploys from its configured branch. For a CLI-only preview, use npx.cmd vercel link and npx.cmd vercel deploy. Open the Vercel HTTPS URL and sign in as your test student. The local .env is excluded from the upload by .vercelignore. The hosted classroom keeps Gemini off until you [enable it for approved rooms and members](docs/ai-deployment.md#enable-gemini-on-vercel-with-supabase).

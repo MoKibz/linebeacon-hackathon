@@ -64,3 +64,11 @@ test("valid hosted settings serve the Supabase sign-in flow", async (t) => {
   assert.deepEqual(await fetch(base + "/api/session").then((response) => response.json()),
     { mode: "supabase", signedIn: false, canRead: false });
 });
+
+test("an invalid optional Gemini configuration leaves the hosted classroom available", async (t) => {
+  const base = await launch(t, { ...demo, BEACON_AI_ENABLED: "true", BEACON_GEMINI_MODEL: "unrecognised-model" });
+  const health = await fetch(base + "/healthz");
+  assert.equal(health.status, 200);
+  assert.deepEqual(await fetch(base + "/api/session").then((response) => response.json()),
+    { mode: "supabase", signedIn: false, canRead: false });
+});

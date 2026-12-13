@@ -1,6 +1,8 @@
 const { createHash } = require("node:crypto");
 const { sameOrigin } = require("./ai/access");
 const { guideRequest } = require("./ai/http");
+const { AIError } = require("./ai/errors");
+const { pageOf } = require("./ai/context");
 const { classroomPresentation, isSlideImage, uuid } = require("./classroom-presentation");
 const { classroomAudio } = require("./classroom-audio");
 
@@ -41,9 +43,10 @@ function createSupabasePilot(settings, request = fetch) {
   const cookie = (token, age) => cookieName + "=" + token + "; Max-Age=" + age +
     "; Path=/; HttpOnly; SameSite=Lax" + (settings.secureCookie ? "; Secure" : "");
 
-  async function api(path, { token, body, method, prefer } = {}) {
+  async function api(path, { token, body, method, prefer, signal } = {}) {
+    const timeout = AbortSignal.timeout(6000);
     return request(new URL(path, settings.origin), {
-      method, redirect: "error", signal: AbortSignal.timeout(6000),
+      method, redirect: "error", signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
       headers: {
         apikey: settings.publishableKey,
         ...(token && { Authorization: "Bearer " + token }),
@@ -143,11 +146,16 @@ function createSupabasePilot(settings, request = fetch) {
     const access = {
       async forRoom(user, id) {
         if (!roomName.test(id)) return null;
-        const membership = await select("room_members", {
-          select: "role", room_id: "eq." + id, user_id: "eq." + user.id, limit: "1"
+        const [membership] = await select("room_members", {
+          select: "role,external_ai_allowed", room_id: "eq." + id, user_id: "eq." + user.id, limit: "1"
         }, user.token);
-        return ["student", "lecturer"].includes(membership[0]?.role) ?
-          { user: user.id, role: membership[0].role, external: false } : null;
+        if (!["student", "lecturer"].includes(membership?.role)) return null;
+        const checkExternal = endpoint === "/api/guide" && config.enabled && config.externalAllowed &&
+          config.provider === "gemini" && config.approvedRooms.has(id) && membership.external_ai_allowed === true;
+        const [classroom] = checkExternal ? await select("rooms", {
+          select: "external_ai_allowed", id: "eq." + id, limit: "1"
+        }, user.token) : [];
+        return { user: user.id, role: membership.role, external: classroom?.external_ai_allowed === true };
       }
     };
     if (endpoint === "/api/session") {
@@ -188,14 +196,36 @@ function createSupabasePilot(settings, request = fetch) {
         sendJson(res, 409, { error: "Could not save that note. Close the editor and try again." });
     }
 
-    const lessonFor = async (id) => {
-      const records = await select("cues", {
+    const rpc = (name, id, signal) => api("/rest/v1/rpc/" + name, {
+      token: principal.token, method: "POST", body: { p_room: id }, signal
+    });
+    async function readGuideSlide(id) {
+      try {
+        const result = await rpc("read_classroom_guide_slide", id);
+        if (!result.ok) return null;
+        const slide = await result.json();
+        return slide?.kind === "slide" && pageOf(slide) ? slide : null;
+      } catch {
+        return null;
+      }
+    }
+    const lessonFor = async (id, { includePresentation = false } = {}) => {
+      const records = select("cues", {
         select: cueFields, room_id: "eq." + id,
         order: "created_at.desc,id.desc", limit: "100"
       }, principal.token);
-      const cues = records.reverse().map(classroomCue);
+      const [notes, scene] = await Promise.all([records, includePresentation ? readGuideSlide(id) : null]);
+      const cues = notes.reverse().map(classroomCue);
       const revision = createHash("sha256").update(JSON.stringify(cues)).digest("hex");
-      return { cues, revision, scene: null, isCurrent: () => true };
+      return {
+        cues, revision, scene, materialRevision: scene?.revision, isCurrent: () => true,
+        async reserveProviderRequest(signal) {
+          const result = await rpc("reserve_classroom_gemini", id, signal);
+          if ([401, 403].includes(result.status)) throw new AIError("stale");
+          if (!result.ok) throw new AIError("reservation_unavailable");
+          if (await result.json() !== true) throw new AIError("usage_limit");
+        }
+      };
     };
     if (req.method === "POST") {
       return guideRequest(req, res, { principal, access, ai, config, denied: deny, readJson, sendJson, lessonFor });

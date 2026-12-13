@@ -1,6 +1,6 @@
 import { lessonIntent } from "./lesson-intent.mjs";
 
-export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getContext, onLocal }) {
+export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getContext, onLocal, requireConsent }) {
   const pointer = document.querySelector("#beacon-pointer");
   const panel = document.querySelector("#beacon-guide");
   const caption = document.querySelector("#guide-caption");
@@ -9,6 +9,8 @@ export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getC
   const audio = document.querySelector("#guide-audio");
   const status = document.querySelector("#beacon-ai-status");
   const privacy = document.querySelector("#beacon-ai-privacy");
+  const geminiOption = document.querySelector("#beacon-gemini-option");
+  const geminiCheckbox = document.querySelector("#beacon-use-gemini");
   let session = null;
   let target = null;
   let timer;
@@ -17,9 +19,11 @@ export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getC
   fetch(statusUrl, { cache: "no-store" }).then(async (response) => {
     if (!response.ok) return;
     const state = await response.json();
+    if (requireConsent) geminiOption.hidden = !state.external || state.state !== "ready";
     privacy.textContent = !state.external ? "Beacon uses lesson materials in this classroom." :
-      "Beacon may send your question and relevant lesson excerpts" +
-      (state.images ? " or a shared slide image" : "") + " to Google Gemini for an AI explanation.";
+      requireConsent ? "If you turn on Gemini, Beacon may send your question and relevant notes or slide text to Google for an explanation." :
+        "Beacon may send your question and relevant lesson excerpts" +
+        (state.images ? " or a shared slide image" : "") + " to Google Gemini for an AI explanation.";
     if (!session) status.textContent = state.state === "unavailable" ? "AI temporarily unavailable" : "Beacon ready";
   }).catch(() => {});
 
@@ -85,7 +89,8 @@ export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getC
       } else {
         pointer.hidden = true;
       }
-      const label = pointedAtLivePage ? "Live screen share" : step.cue?.reference.label || "Shared page";
+      const label = pointedAtLivePage ? (requireConsent ? "Live classroom" : "Live screen share") :
+        step.cue?.reference.label || "Shared page";
       caption.textContent = `${current.engine} · ${current.index + 1} of ${current.steps.length} · ${label}`;
       narration.textContent = step.explanation;
       const voice = audio.checked && localVoice();
@@ -127,10 +132,11 @@ export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getC
       next.disabled = true;
       let data;
       const context = getContext();
+      const consent = requireConsent ? { allowExternalAI: !geminiOption.hidden && geminiCheckbox.checked } : {};
       try {
         const response = await fetch("/api/guide", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ room: roomId, question, ...context }),
+          body: JSON.stringify({ room: roomId, question, ...context, ...consent }),
           signal: current.controller.signal
         });
         if (response.ok) data = await response.json();
@@ -149,7 +155,7 @@ export function setupStudentGuide({ roomId, goToCue, pointToTarget, getCue, getC
           return;
         }
       }
-      current.engine = data?.route === "ai" ? "AI explanation" : "Lesson notes";
+      current.engine = data?.route === "ai" ? (requireConsent ? "Gemini explanation" : "AI explanation") : "Lesson notes";
       current.steps = (data?.steps || []).map((step) => ({ ...step, cue: getCue(step.cueId) }))
         .filter((step) => step.target || step.cue);
       status.textContent = data?.route === "ai" ? "Beacon ready" :

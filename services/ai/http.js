@@ -14,11 +14,13 @@ async function guideRequest(request, response, { principal, access, ai, config, 
   }
   const { room, question, currentCueId, cueIds } = body || {};
   const active = body?.active == null ? null : { sourceId: body.active.sourceId, pageIndex: body.active.pageIndex };
-  const allowedFields = ["room", "question", "currentCueId", "cueIds", "active", "includePresentation"];
+  const allowedFields = ["room", "question", "currentCueId", "cueIds", "active", "includePresentation", "allowExternalAI"];
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       Object.keys(body).some((field) => !allowedFields.includes(field)) ||
       typeof room !== "string" || !roomPattern.test(room) || typeof question !== "string" ||
       !question.trim() || question.length > config.maxQuestion ||
+      (body.allowExternalAI !== undefined && typeof body.allowExternalAI !== "boolean") ||
+      (body.includePresentation !== undefined && typeof body.includePresentation !== "boolean") ||
       (cueIds !== undefined && (!Array.isArray(cueIds) || cueIds.length > 12 ||
         cueIds.some((id) => typeof id !== "string" || !id || id.length > 120))) ||
       (currentCueId != null && (typeof currentCueId !== "string" || currentCueId.length > 120)) ||
@@ -26,9 +28,10 @@ async function guideRequest(request, response, { principal, access, ai, config, 
         !Number.isSafeInteger(active.pageIndex) || active.pageIndex < 0))) {
     return sendJson(response, 400, { error: "Enter a valid lesson question and reference." });
   }
-  const permission = await access.forRoom(principal, room);
-  if (!permission) return denied();
-  const lesson = await lessonFor(room);
+  const membership = await access.forRoom(principal, room);
+  if (!membership) return denied();
+  const permission = config.supabase && body.allowExternalAI !== true ? { ...membership, external: false } : membership;
+  const lesson = await lessonFor(room, { includePresentation: body.includePresentation === true });
   if ([currentCueId, ...(cueIds || [])].some((id) => id && !lesson.cues.some((cue) => cue.id === id))) {
     return sendJson(response, 400, { error: "That note is unavailable in this classroom." });
   }
