@@ -1,4 +1,4 @@
-const { createHash } = require("node:crypto");
+const { createHash, createHmac, randomUUID } = require("node:crypto");
 const { sameOrigin } = require("./ai/access");
 const { guideRequest } = require("./ai/http");
 const { AIError } = require("./ai/errors");
@@ -43,7 +43,7 @@ function createSupabasePilot(settings, request = fetch) {
   const cookie = (token, age) => cookieName + "=" + token + "; Max-Age=" + age +
     "; Path=/; HttpOnly; SameSite=Lax" + (settings.secureCookie ? "; Secure" : "");
 
-  async function api(path, { token, body, method, prefer, signal, reservingGemini } = {}) {
+  async function api(path, { token, body, method, prefer, signal } = {}) {
     const timeout = AbortSignal.timeout(6000);
     return request(new URL(path, settings.origin), {
       method, redirect: "error", signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
@@ -51,7 +51,6 @@ function createSupabasePilot(settings, request = fetch) {
         apikey: settings.publishableKey,
         ...(token && { Authorization: "Bearer " + token }),
         ...(prefer && { Prefer: prefer }),
-        ...(reservingGemini && { "x-linebeacon-gemini-quota": settings.geminiQuotaSecret }),
         ...(body && { "Content-Type": "application/json" })
       },
       body: body && JSON.stringify(body)
@@ -221,12 +220,23 @@ function createSupabasePilot(settings, request = fetch) {
       return {
         cues, revision, scene, materialRevision: scene?.revision, isCurrent: () => true,
         async reserveProviderRequest(estimate, signal) {
+          const issuedAt = Math.floor(Date.now() / 1000);
+          const nonce = randomUUID();
+          const fingerprint = createHash("sha256").update(settings.geminiQuotaSecret).digest();
+          const proof = ["linebeacon-gemini-v2", id, principal.id, estimate, nonce, issuedAt].join("|");
           const result = await api("/rest/v1/rpc/reserve_classroom_gemini", {
-            token: principal.token, method: "POST", body: { p_room: id, p_estimated_nanos: estimate },
-            signal, reservingGemini: true
+            token: principal.token, method: "POST", signal,
+            body: { p_room: id, p_estimated_nanos: estimate, p_nonce: nonce, p_issued_at: issuedAt,
+              p_signature: createHmac("sha256", fingerprint).update(proof).digest("hex") }
           });
           if (result.status === 404) throw new AIError("reservation_missing");
-          if ([401, 403].includes(result.status)) throw new AIError("reservation_denied");
+          if ([401, 403].includes(result.status)) {
+            const { message } = await result.json().catch(() => ({}));
+            if (["Gemini reservation signature did not match.", "Gemini reservation fingerprint is missing."].includes(message)) {
+              throw new AIError("reservation_fingerprint");
+            }
+            throw new AIError("reservation_denied");
+          }
           if (!result.ok) throw new AIError("reservation_unavailable");
           if (await result.json() !== true) throw new AIError("usage_limit");
         }

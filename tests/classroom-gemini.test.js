@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
+const { createHash, createHmac } = require("node:crypto");
 const { test } = require("node:test");
 const { createBeaconServer } = require("../server");
 const { readAIConfig } = require("../services/ai/config");
@@ -37,7 +38,7 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
     BEACON_AI_ALLOWED_ROOMS: room, BEACON_AI_MAX_RETRIES: "0", BEACON_GEMINI_QUOTA_SECRET: quotaSecret
   }), {
     supabaseRequest: async (url, { method, body, headers }) => {
-      if (!url.pathname.endsWith("/reserve_classroom_gemini")) assert.equal(headers["x-linebeacon-gemini-quota"], undefined);
+      assert.equal(headers["x-linebeacon-gemini-quota"], undefined);
       switch (url.pathname) {
         case "/auth/v1/user": return Response.json({ id: "student-fixture" });
         case "/rest/v1/room_members": return Response.json(url.searchParams.get("room_id") === "eq." + room ?
@@ -54,8 +55,12 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
             return Response.json(slide);
           }
           assert.equal(url.pathname, "/rest/v1/rpc/reserve_classroom_gemini");
-          assert.equal(headers["x-linebeacon-gemini-quota"], quotaSecret);
           assert.ok(Number.isInteger(params.p_estimated_nanos) && params.p_estimated_nanos > 0);
+          assert.match(params.p_nonce, /^[0-9a-f-]{36}$/);
+          assert.ok(Math.abs(Date.now() / 1000 - params.p_issued_at) < 15);
+          const proof = ["linebeacon-gemini-v2", room, "student-fixture", params.p_estimated_nanos, params.p_nonce, params.p_issued_at].join("|");
+          const fingerprint = createHash("sha256").update(quotaSecret).digest();
+          assert.equal(params.p_signature, createHmac("sha256", fingerprint).update(proof).digest("hex"));
           reservations++;
           if (!reservationAllowed) return Response.json({ message: "Synthetic backend detail" }, { status: 403 });
           return quotaMigrationApplied ? Response.json(slotAvailable) : Response.json({ code: "PGRST202" }, { status: 404 });
@@ -109,7 +114,7 @@ test("hosted Gemini requires membership, room approval, student opt-in, and an a
   assert.match((await guide({ allowExternalAI: true })).message, /request limit/);
   slotAvailable = true;
   quotaMigrationApplied = false;
-  assert.match((await guide({ allowExternalAI: true })).message, /migrations in Supabase/);
+  assert.match((await guide({ allowExternalAI: true })).message, /signed Gemini reservations migration in Supabase/);
   quotaMigrationApplied = true;
   reservationAllowed = false;
   const denied = await guide({ allowExternalAI: true });

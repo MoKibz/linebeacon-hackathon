@@ -43,7 +43,7 @@ Ask the institution’s data protection team to assess controller and processor 
 
 ## Enable Gemini on Vercel with Supabase
 
-1. Run the [hosted Gemini migration](../supabase/migrations/20261213000000_hosted_gemini.sql) and then the [quota hardening migration](../supabase/migrations/20261213000001_harden_hosted_gemini.sql) in your Supabase project’s SQL Editor. Apply each migration once.
+1. In your Supabase project’s SQL Editor, run the [hosted Gemini migration](../supabase/migrations/20261213000000_hosted_gemini.sql), the [quota hardening migration](../supabase/migrations/20261213000001_harden_hosted_gemini.sql), then the [signed reservations migration](../supabase/migrations/20261213000002_signed_gemini_reservations.sql). Apply each migration once. The third migration works with your existing fingerprint and Vercel reservation secret.
 2. Generate a new reservation secret in your own PowerShell window. This is separate from your Google key. Keep the output private.
 
    ```powershell
