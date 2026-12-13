@@ -14,7 +14,8 @@ const { createSupabasePilot } = require("./services/supabase-pilot");
 const publicDirectory = path.join(__dirname, "public");
 const vendorDirectories = {
   "/vendor/pdf/": path.join(__dirname, "node_modules", "pdfjs-dist"),
-  "/vendor/pptx/": path.join(__dirname, "node_modules", "pptx-browser", "src")
+  "/vendor/pptx/": path.join(__dirname, "node_modules", "pptx-browser", "src"),
+  "/vendor/whisper/": path.join(__dirname, "dist", "vendor", "whisper")
 };
 const rooms = new Map();
 const cueWriterId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -23,6 +24,7 @@ const contentTypes = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".wasm": "application/wasm",
   ".ttf": "font/ttf",
   ".otf": "font/otf"

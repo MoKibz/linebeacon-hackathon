@@ -1,3 +1,5 @@
+import { microphoneError } from "./classroom-microphone.mjs";
+
 const sampleRate = 16000;
 const companding = Math.log(256);
 
@@ -38,15 +40,13 @@ async function audioRequest(url, update) {
   return payload;
 }
 
-function shareMicrophone(button, announce, url) {
+function shareMicrophone(button, announce, url, microphone) {
   let active;
 
   function close(session) {
     if (active !== session) return false;
     active = null;
-    session.node?.disconnect();
-    session.stream?.getTracks().forEach((track) => track.stop());
-    session.context.close().catch(() => {});
+    session.capture?.close();
     button.textContent = "Share microphone";
     button.setAttribute("aria-pressed", "false");
     return true;
@@ -71,45 +71,12 @@ function shareMicrophone(button, announce, url) {
       await stop(active, "Microphone off.");
       return;
     }
-    if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode) {
-      announce("Microphone sharing needs a browser with Web Audio and a secure connection.");
-      return;
-    }
-
     button.disabled = true;
     announce("Opening your microphone…");
-    let session;
+    const session = { writer: crypto.randomUUID() };
+    active = session;
     try {
-      const context = new AudioContext();
-      const resumed = context.resume().catch(() => false);
-      session = { context, writer: crypto.randomUUID() };
-      active = session;
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false
-      });
-      session.stream = stream;
-      if (active !== session) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      await context.audioWorklet.addModule("/mic-worklet.mjs");
-      if (await resumed === false) throw new Error("Your browser could not start microphone audio.");
-      const track = stream.getAudioTracks()[0];
-      if (track.readyState !== "live") throw new Error("The microphone was disconnected.");
-      session.node = new AudioWorkletNode(context, "beacon-microphone");
-      const silent = context.createGain();
-      silent.gain.value = 0;
-      await audioRequest(url, { action: "start", writer: session.writer });
-      session.started = true;
-      if (active !== session) {
-        await audioRequest(url, { action: "stop", writer: session.writer });
-        return;
-      }
-      context.createMediaStreamSource(stream).connect(session.node);
-      session.node.connect(silent).connect(context.destination);
-      track.addEventListener("ended", () => void stop(session, "The microphone was disconnected."), { once: true });
-
-      const samples = new Float32Array(Math.round(context.sampleRate / 50) * 50);
+      let samples;
       let offset = 0;
       let sequence = 0;
       let pending = null;
@@ -132,23 +99,33 @@ function shareMicrophone(button, announce, url) {
           void publish();
         }
       }
-      session.node.port.onmessage = ({ data }) => {
-        if (active !== session) return;
+      function capture(data) {
+        if (!session.started || active !== session) return;
         samples.set(data, offset);
         offset += data.length;
         if (offset < samples.length) return;
         offset = 0;
         pending = { sequence: sequence++, audio: encodeVoice(samples) };
         void publish();
-      };
+      }
+
+      session.capture = await microphone.subscribe(capture, () => void stop(session, "The microphone was disconnected."));
+      if (active !== session) {
+        session.capture.close();
+        return;
+      }
+      samples = new Float32Array(Math.round(session.capture.sampleRate / 50) * 50);
+      await audioRequest(url, { action: "start", writer: session.writer });
+      session.started = true;
+      if (active !== session) {
+        await audioRequest(url, { action: "stop", writer: session.writer });
+        return;
+      }
       button.textContent = "Stop microphone";
       button.setAttribute("aria-pressed", "true");
       announce("Connecting microphone audio…");
     } catch (error) {
-      const message = error.name === "NotAllowedError" ? "Allow microphone access in your browser, then try again."
-        : error.name === "NotFoundError" ? "Connect a microphone, then try again." : error.message;
-      if (session) await stop(session, message);
-      else announce(message);
+      await stop(session, microphoneError(error));
     } finally {
       button.disabled = false;
     }
@@ -252,16 +229,16 @@ function listenLive(button, announce, url) {
   });
 }
 
-export function setupClassroomAudio(room, lecturer) {
+export function setupClassroomAudio(room, microphone) {
   const button = document.querySelector("#classroom-audio");
   const status = document.querySelector("#classroom-audio-status");
   const announce = (message) => {
     if (status.textContent !== message) status.textContent = message;
   };
   const url = "/api/audio?" + new URLSearchParams({ room });
-  button.textContent = lecturer ? "Share microphone" : "Listen live";
+  button.textContent = microphone ? "Share microphone" : "Listen live";
   button.hidden = false;
   status.hidden = false;
-  if (lecturer) shareMicrophone(button, announce, url);
+  if (microphone) shareMicrophone(button, announce, url, microphone);
   else listenLive(button, announce, url);
 }

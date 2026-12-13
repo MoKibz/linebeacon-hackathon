@@ -68,6 +68,8 @@
               <button id="classroom-sign-out" class="button button-quiet" type="button" hidden>Sign out</button>
               <button id="share-live-slides" class="button button-dark" type="button" aria-pressed="false" hidden>Share slides live</button>
               <button id="classroom-audio" class="button button-quiet" type="button" aria-pressed="false" hidden></button>
+              <button id="record-classroom-cue" class="button button-dark" type="button" aria-pressed="false" hidden>Start cue</button>
+              <button id="discard-cue-recording" class="button button-quiet" type="button" hidden>Discard cue recording</button>
               <button id="lecturer-mic" class="button button-quiet" type="button" aria-pressed="false" hidden>Enable mic</button>
               <a id="open-presentation" class="button button-dark" href="/present.html" target="_blank" rel="noopener" hidden>Open screen-share view ↗</a>
               <button id="share-room" class="button button-quiet" type="button" aria-label="Copy student room link">Copy student link</button>
@@ -76,6 +78,7 @@
           <p id="microphone-status" class="mic-status" role="status" hidden>Enable the mic to transcribe with local Whisper Small.</p>
           <p id="slide-share-status" class="mic-status" role="status" hidden>Upload slides to start sharing.</p>
           <p id="classroom-audio-status" class="mic-status" role="status" hidden></p>
+          <p id="cue-recording-status" class="mic-status" role="status" hidden></p>
           <section class="shared-materials" id="shared-materials" aria-labelledby="shared-materials-title" hidden>
             <h2 id="shared-materials-title">Shared sources</h2>
             <ul id="shared-material-list"></ul>

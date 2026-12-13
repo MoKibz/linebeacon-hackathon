@@ -64,7 +64,9 @@ For hosted live slides, apply the [live classroom slides migration](supabase/mig
 
 The browser opens decks up to 40 MB. LineBeacon shares rendered slide images and available PDF text. The original deck stays in the lecturer’s browser. The student view checks for changes about every two seconds while the tab is visible.
 
-For live microphone audio, apply the [live classroom audio migration](supabase/migrations/20261212000001_live_classroom_audio.sql). In the teaching view, click **Share microphone** and allow microphone access. Students click **Listen live** in the same room. Audio is buffered briefly in Supabase so students can listen while following slides or notes. **Stop microphone** ends the stream. Automatic transcription still uses local Whisper.
+For live microphone audio, apply the [live classroom audio migration](supabase/migrations/20261212000001_live_classroom_audio.sql). In the teaching view, click **Share microphone** and allow microphone access. Students click **Listen live** in the same room. Audio is buffered briefly in Supabase so students can listen while following slides or notes. **Stop microphone** ends the stream.
+
+To record a cue in the hosted classroom, select a point on a slide, a code line, or a table cell, then click **Start cue**. **Stop cue** runs English Whisper transcription in the browser and posts the transcript to the classroom notes. The cue stays attached to its original selection, and the cue recording stays in the lecturer’s browser. A cue can contain up to 90 seconds of audio. The first cue can take longer while the browser downloads Whisper. When running the Supabase classroom locally, run `npm run build` first to fetch and prepare the public model assets.
 
 ## Publish the classroom preview to Vercel
 

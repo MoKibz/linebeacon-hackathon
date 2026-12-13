@@ -3,6 +3,7 @@ import { setupLecturer } from "./lecturer.mjs";
 import { setupClassroomLecturer } from "./classroom-lecturer.mjs";
 import { setupClassroomSlideShare, watchClassroomSlides } from "./classroom-slides.mjs";
 import { setupClassroomAudio } from "./classroom-audio.mjs";
+import { createClassroomMicrophone } from "./classroom-microphone.mjs";
 import { setupSlides } from "./slides.mjs";
 import { setupDocuments } from "./documents.mjs";
 import { setupSharedMaterials } from "./shared-materials.mjs";
@@ -46,8 +47,9 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
   const screenShareToken = isLecturer && !supabasePilot ? presenterToken(roomId) : null;
   const presenterChannel = screenShareToken ? openPresenterChannel(roomId, screenShareToken) : null;
   let presenterMicOwner = null;
-  const hostedLecturer = isLecturer && supabasePilot ? setupClassroomLecturer(roomId, {
-    openReference, showToast, onSaved: () => loadCues(false)
+  const classroomMicrophone = isLecturer && supabasePilot ? createClassroomMicrophone() : null;
+  const hostedLecturer = classroomMicrophone ? setupClassroomLecturer(roomId, {
+    openReference, showToast, onSaved: () => loadCues(false), microphone: classroomMicrophone
   }) : null;
   const lecturer = hostedLecturer || (isLecturer ? setupLecturer(roomId, {
     openReference, showToast, cursorCue: () => activeViewer().captureAtCursor(), onCueState: broadcastCueState
@@ -782,10 +784,10 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
     if (isLecturer) showSourceMode("slides");
     loadCues(true);
     if (supabasePilot) {
-      setupClassroomAudio(roomId, Boolean(hostedLecturer));
+      setupClassroomAudio(roomId, classroomMicrophone);
       document.querySelector("#enable-voice").hidden = true;
       document.querySelector("#page-subtitle").textContent = hostedLecturer
-        ? "Upload a deck, then share your current slide live."
+        ? "Share your slides or select a point to record a cue for students."
         : "Follow the lecturer’s slides and read notes from your classroom.";
       document.querySelector("#cue-empty").textContent = "Published notes will appear here.";
       if (hostedLecturer) {
@@ -793,7 +795,7 @@ import { openPresenterChannel, presenterToken } from "./presenter-connection.mjs
           document.querySelector("#" + id).hidden = true;
         }
         document.querySelector("#slide-workspace .slide-help").textContent =
-          "Use the slide arrows to move through your deck. Click a point to write a note for students.";
+          "Use the arrows to move through your deck. Select a point to record a cue or write a note.";
       } else {
         watchClassroomSlides(roomId);
       }

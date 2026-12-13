@@ -1,6 +1,7 @@
 import { studentCueNote } from "./lecture.mjs";
+import { setupCueRecorder } from "./classroom-cue-recorder.mjs";
 
-export function setupClassroomLecturer(room, { openReference, showToast, onSaved }) {
+export function setupClassroomLecturer(room, { openReference, showToast, onSaved, microphone }) {
   const panel = document.querySelector("#point-capture");
   const editor = document.querySelector("#cue-editor");
   const referencePreview = document.querySelector("#point-reference");
@@ -12,6 +13,23 @@ export function setupClassroomLecturer(room, { openReference, showToast, onSaved
   let draft;
   let saving = false;
 
+  async function sendNote(method, item, note) {
+    const response = await fetch("/api/cues", {
+      method, headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({ room, id: item.id, ...(note && { ...note, reference: item.reference }) })
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const error = new Error(data.error || "Could not save the lesson note.");
+      error.status = response.status;
+      throw error;
+    }
+  }
+
+  const setRecordingReference = setupCueRecorder({
+    microphone, publish: (item) => sendNote("PUT", item, item.note), onSaved
+  });
+
   document.querySelector("#summary-editor").hidden = false;
   document.querySelector("#discard-note").textContent = "Close editor";
   notes.disabled = false;
@@ -20,6 +38,7 @@ export function setupClassroomLecturer(room, { openReference, showToast, onSaved
 
   function edit(item, focus = false) {
     draft = item;
+    setRecordingReference(item?.reference);
     panel.hidden = editor.hidden = !item;
     if (!item) return;
     heading.textContent = item.published ? "Edit lesson note" : "New lesson note";
@@ -44,12 +63,7 @@ export function setupClassroomLecturer(room, { openReference, showToast, onSaved
     if (deleting && !window.confirm("Delete this published note from the classroom?")) return;
     saving = save.disabled = remove.disabled = true;
     try {
-      const response = await fetch("/api/cues", {
-        method, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ room, id: item.id, ...(!deleting && { ...note, reference: item.reference }) })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
+      await sendNote(method, item, deleting ? null : note);
       if (draft === item) {
         if (deleting) edit(null);
         else {

@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { prepareWhisper } = require("./build-whisper");
 
 const root = __dirname;
 const output = path.join(root, "dist");
@@ -20,3 +21,8 @@ for (const entry of ["build/pdf.min.mjs", "build/pdf.worker.min.mjs", "cmaps", "
 copy("node_modules/pdfjs-dist/LICENSE", "vendor/pdf/LICENSE");
 copy("node_modules/pptx-browser/src", "vendor/pptx");
 copy("node_modules/pptx-browser/LICENSE", "vendor/pptx/LICENSE");
+
+prepareWhisper(output).catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
