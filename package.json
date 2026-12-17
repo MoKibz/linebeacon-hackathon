@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "A shared lesson room for revisiting spoken teaching cues.",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "start:production": "node server.js",
@@ -13,6 +15,7 @@
     "benchmark:ai": "node scripts/benchmark-ai.js"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "busboy": "1.6.0",
     "pdfjs-dist": "6.5.438",
     "pptx-browser": "4.1.5"
